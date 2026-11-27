@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
+import CameraScanner from '../components/CameraScanner.vue';
 import Icon from '../components/Icon.vue';
 import StatusPill from '../components/StatusPill.vue';
 import { eventApi, scanApi } from '../api/client';
@@ -21,6 +22,8 @@ const looking = ref(false);
 const confirming = ref(false);
 
 const current = ref<Participant | null>(null);
+const scannedToken = ref<string | null>(null);
+const scanNotice = ref('');
 const conflict = ref<{ code: string; message: string } | null>(null);
 const success = ref<{ name: string; code: string; at: string; autoQueued: boolean } | null>(null);
 
@@ -44,20 +47,23 @@ async function loadStats() {
   }
 }
 
-async function lookup() {
-  const q = query.value.trim();
-  if (!q) {
+async function lookup(body?: { token?: string; code?: string }) {
+  const payload = body ?? { code: query.value.trim() };
+  if (!payload.token && !payload.code) {
     toast.warn('请输入公开编号或姓名');
     return;
   }
   looking.value = true;
   conflict.value = null;
   success.value = null;
+  scannedToken.value = payload.token ?? null;
   try {
-    const res = await scanApi.lookup(eventId.value, { code: q });
+    const res = await scanApi.lookup(eventId.value, payload);
     current.value = res.participant;
+    scanNotice.value = payload.token ? '已通过摄像头识别二维码' : '已按编号查询';
   } catch (e) {
     current.value = null;
+    scannedToken.value = null;
     conflict.value = { code: (e as { code?: string }).code || 'NOT_FOUND', message: (e as Error).message || '未找到该参与者' };
     toastError(e);
   } finally {
@@ -65,8 +71,19 @@ async function lookup() {
   }
 }
 
+function onDetected(text: string) {
+  scanNotice.value = '已识别二维码，正在查询…';
+  void lookup({ token: text });
+}
+
+function onScannerError(msg: string) {
+  scanNotice.value = msg;
+}
+
 function reset() {
   current.value = null;
+  scannedToken.value = null;
+  scanNotice.value = '';
   query.value = '';
   conflict.value = null;
 }
@@ -76,12 +93,15 @@ async function confirmCheckin() {
   confirming.value = true;
   conflict.value = null;
   try {
-    const res = await scanApi.checkin(eventId.value, { code: current.value.code, method: 'MANUAL' });
+    const res = scannedToken.value
+      ? await scanApi.checkin(eventId.value, { token: scannedToken.value, method: 'QR' })
+      : await scanApi.checkin(eventId.value, { code: current.value.code, method: 'MANUAL' });
     const at = fmtTime(res.checkedInAt);
     success.value = { name: res.participant.name, code: res.participant.code, at, autoQueued: res.autoQueued };
     recent.value.unshift({ time: at, name: res.participant.name, code: res.participant.code, ok: true });
     toast.success(`签到成功：${res.participant.name}`);
     current.value = null;
+    scannedToken.value = null;
     query.value = '';
     await loadStats();
   } catch (e) {
@@ -147,26 +167,19 @@ onMounted(async () => {
             <div class="between" style="position: relative">
               <div>
                 <div class="fw6" style="font-size: 15px; font-family: var(--serif); letter-spacing: 1px">二维码取景</div>
-                <div class="fs12" style="color: #8fa3ba">对准参与者的毕业典礼签到码（演示取景框）</div>
+                <div class="fs12" style="color: #8fa3ba">对准参与者的毕业典礼签到码，自动识别</div>
               </div>
-              <span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>相机占位</span>
+              <span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>{{ scanNotice || '扫码 / 手输' }}</span>
             </div>
-            <div class="scan-frame" style="height: 300px; margin-top: 16px; background: radial-gradient(circle at 50% 45%, #1b3550, #0b1826 78%)">
-              <div class="corners"><span></span><span></span><span></span><span></span></div>
-              <div class="scan-line"></div>
-              <svg class="qrghost" style="width: 150px; height: 150px" viewBox="0 0 100 100" fill="none" stroke="#dcc188" stroke-width="3">
-                <rect x="14" y="14" width="20" height="20" rx="3" /><rect x="66" y="14" width="20" height="20" rx="3" /><rect x="14" y="66" width="20" height="20" rx="3" />
-                <path d="M60 60h8v8M80 60v20H60M60 80h.01M70 70h.01" />
-              </svg>
-            </div>
+            <CameraScanner @detected="onDetected" @error="onScannerError" />
             <div class="row" style="gap: 10px; margin-top: 16px; position: relative">
               <div class="input-ico grow" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); border-radius: 10px">
                 <Icon name="edit" style="color: #8fa3ba" />
-                <input v-model="query" class="input" placeholder="输入公开编号 / 姓名，如 A-014 或 G2024-0001" style="background: transparent; border: 0; color: #ede3ce; height: 46px" @keyup.enter="lookup" />
+                <input v-model="query" class="input" placeholder="输入公开编号 / 姓名，如 A-014 或 G2024-0001" style="background: transparent; border: 0; color: #ede3ce; height: 46px" @keyup.enter="lookup()" />
               </div>
-              <button class="btn gold" style="height: 46px" :disabled="looking" @click="lookup"><Icon name="search" />{{ looking ? '查询中…' : '查询' }}</button>
+              <button class="btn gold" style="height: 46px" :disabled="looking" @click="lookup()"><Icon name="search" />{{ looking ? '查询中…' : '查询' }}</button>
             </div>
-            <div class="fs12" style="position: relative; margin-top: 10px; color: #8fa3ba">手动输入编号即可完成查询与签到（摄像头扫码为占位，可后续接入手持设备）。</div>
+            <div class="fs12" style="position: relative; margin-top: 10px; color: #8fa3ba">摄像头不可用或识别失败时，可直接手动输入编号完成查询与签到。</div>
           </div>
 
           <div class="card pad">

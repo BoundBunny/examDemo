@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import CameraScanner from '../components/CameraScanner.vue';
 import Icon from '../components/Icon.vue';
 import { scanApi } from '../api/client';
 import type { Participant } from '../api/types';
@@ -18,6 +19,7 @@ type Step = 'scan' | 'manual' | 'verify' | 'success' | 'dup' | 'invalid';
 const step = ref<Step>('scan');
 
 const code = ref('');
+const scannedToken = ref<string | null>(null);
 const looking = ref(false);
 const confirming = ref(false);
 const participant = ref<Participant | null>(null);
@@ -39,12 +41,13 @@ function go(s: Step) {
   }
 }
 
-async function lookup() {
-  const q = code.value.trim();
-  if (!q) return;
+async function lookup(body?: { token?: string; code?: string }) {
+  const payload = body ?? { code: code.value.trim() };
+  if (!payload.token && !payload.code) return;
+  scannedToken.value = payload.token ?? null;
   looking.value = true;
   try {
-    const res = await scanApi.lookup(eventId.value, { code: q });
+    const res = await scanApi.lookup(eventId.value, payload);
     participant.value = res.participant;
     if (res.participant.checkedIn) {
       errorCode.value = 'ALREADY_CHECKED_IN';
@@ -63,11 +66,21 @@ async function lookup() {
   }
 }
 
+function onDetected(text: string) {
+  void lookup({ token: text });
+}
+
+function onScannerError(message: string) {
+  toastError(message);
+}
+
 async function confirmCheckin() {
   if (!participant.value) return;
   confirming.value = true;
   try {
-    const res = await scanApi.checkin(eventId.value, { code: participant.value.code, method: 'MANUAL' });
+    const res = scannedToken.value
+      ? await scanApi.checkin(eventId.value, { token: scannedToken.value, method: 'QR' })
+      : await scanApi.checkin(eventId.value, { code: participant.value.code, method: 'MANUAL' });
     checkedInAt.value = res.checkedInAt;
     participant.value = res.participant;
     recent.value.unshift({ name: res.participant.name, desc: `${res.participant.code} · 签到成功` });
@@ -104,15 +117,8 @@ function goApprovals() {
           </div>
           <div class="entry-body">
             <div class="scan-box">
-              <div class="scan-frame">
-                <div class="corners"><span></span><span></span><span></span><span></span></div>
-                <div class="scan-line"></div>
-                <svg class="qrghost" viewBox="0 0 100 100" fill="none" stroke="#dcc188" stroke-width="3">
-                  <rect x="14" y="14" width="20" height="20" rx="3" /><rect x="66" y="14" width="20" height="20" rx="3" /><rect x="14" y="66" width="20" height="20" rx="3" />
-                  <path d="M60 60h8v8M80 60v20H60M60 80h.01M70 70h.01" />
-                </svg>
-              </div>
-              <div class="scan-hint">将毕业生的<b>二维码</b>对准取景框（相机占位）</div>
+              <CameraScanner @detected="onDetected" @error="onScannerError" />
+              <div class="scan-hint">将毕业生的<b>二维码</b>对准取景框；识别失败可切换手动输入</div>
             </div>
             <div class="entry-actions">
               <button class="btn ghost" @click="go('manual')"><Icon name="edit" />手动输入编号</button>
@@ -142,9 +148,9 @@ function goApprovals() {
           </div>
           <div class="entry-body">
             <div class="entry-card">
-              <div class="field"><label>参与者编号</label><input v-model="code" class="input mono" placeholder="如 G2024-0003" @keyup.enter="lookup" /></div>
+              <div class="field"><label>参与者编号</label><input v-model="code" class="input mono" placeholder="如 G2024-0003" @keyup.enter="lookup()" /></div>
               <div class="fs12 muted mt8" style="line-height: 1.7">系统将按编号检索参与者资料，核对无误后确认签到。</div>
-              <button class="btn gold block mt16" :disabled="looking" @click="lookup"><Icon name="search" />{{ looking ? '查询中…' : '查询参与者' }}</button>
+              <button class="btn gold block mt16" :disabled="looking" @click="lookup()"><Icon name="search" />{{ looking ? '查询中…' : '查询参与者' }}</button>
             </div>
             <div class="entry-card" style="background: #fbf7ef">
               <div class="between"><b class="fs13">最近使用</b><span class="fs12 muted">编号</span></div>
@@ -159,7 +165,7 @@ function goApprovals() {
           </div>
           <div class="entry-foot">
             <button class="big-btn" style="flex: 0 0 96px; background: #fff; border: 1px solid var(--line); color: var(--ink-2)" @click="go('scan')">返回</button>
-            <button class="big-btn gold" :disabled="looking" @click="lookup"><Icon name="checkCircle" />查询</button>
+            <button class="big-btn gold" :disabled="looking" @click="lookup()"><Icon name="checkCircle" />查询</button>
           </div>
         </template>
 
