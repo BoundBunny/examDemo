@@ -177,6 +177,7 @@ onMounted(() => {
       <header class="topbar">
         <div class="crumbs">
           <button class="icon-btn bare drawer-btn" @click="drawerOpen = true"><Icon name="menu" /></button>
+          <span class="mobile-brand">礼序 · 毕业典礼</span>
           <div class="path">
             <span><Icon name="grid" /></span>
             <template v-for="(p, i) in crumbPath" :key="i">
