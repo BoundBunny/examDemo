@@ -11,8 +11,9 @@ loadStoredToken();
 // when a refresh finally fails, drop auth and bounce to login
 setUnauthorizedHandler(() => {
   clearAuth();
-  if (location.pathname !== '/login') {
-    location.href = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`;
+  const loginPath = location.pathname.startsWith('/student') ? '/student/login' : '/login';
+  if (location.pathname !== loginPath) {
+    location.href = `${loginPath}?redirect=${encodeURIComponent(location.pathname + location.search)}`;
   }
 });
 

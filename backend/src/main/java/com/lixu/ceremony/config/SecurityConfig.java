@@ -2,6 +2,7 @@ package com.lixu.ceremony.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lixu.ceremony.auth.AuthFilter;
+import com.lixu.ceremony.auth.CurrentUser;
 import com.lixu.ceremony.common.ApiExceptionHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +16,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -45,7 +47,14 @@ public class SecurityConfig {
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
+                .requestMatchers("/api/auth/login", "/api/auth/student/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/student/**").hasRole("STUDENT")
+                .requestMatchers(request -> {
+                    var authentication = SecurityContextHolder.getContext().getAuthentication();
+                    return authentication != null && authentication.getPrincipal() instanceof CurrentUser user && user.student();
+                }).denyAll()
+                .requestMatchers("/api/student/**").denyAll()
                 .requestMatchers("/api/health", "/actuator/health", "/actuator/info").permitAll()
                 .requestMatchers("/ws/**").permitAll()
                 .requestMatchers("/api/events/*/display/**", "/api/events/*/stage/current").permitAll()

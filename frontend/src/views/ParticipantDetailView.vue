@@ -6,6 +6,8 @@ import Icon from '../components/Icon.vue';
 import StatusPill from '../components/StatusPill.vue';
 import Modal from '../components/Modal.vue';
 import QrImage from '../components/QrImage.vue';
+import StudentAccountPanel from '../components/StudentAccountPanel.vue';
+import { authState } from '../stores/auth';
 import { participantApi } from '../api/client';
 import type { Participant } from '../api/types';
 import { toast, toastError } from '../composables/toast';
@@ -106,6 +108,7 @@ onMounted(load);
 
         <div class="grid" style="grid-template-columns: 1.6fr 1fr">
           <div class="col" style="gap: 18px">
+            <StudentAccountPanel v-if="authState.user?.sysRole === 'TENANT_ADMIN'" :key="`${eventId}:${p.id}`" :event-id="eventId" :participant-id="p.id" :code="p.code" :name="p.name" />
             <div class="grid g2" style="gap: 16px">
               <div class="stat-tile">
                 <div class="l">签到状态</div>

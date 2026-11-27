@@ -6,8 +6,9 @@ import Icon from '../components/Icon.vue';
 import StatusPill from '../components/StatusPill.vue';
 import Modal from '../components/Modal.vue';
 import QrImage from '../components/QrImage.vue';
-import { fetchAuthorizedBlob, participantApi, type ParticipantInput } from '../api/client';
-import type { ImportPreviewResult, ImportRow, Participant } from '../api/types';
+import StudentAccountPanel from '../components/StudentAccountPanel.vue';
+import { fetchAuthorizedBlob, participantApi, studentAccountApi, type ParticipantInput } from '../api/client';
+import type { BulkStudentAccountResult, ImportPreviewResult, ImportRow, Participant } from '../api/types';
 import { toast, toastError } from '../composables/toast';
 import { eventState, findEvent, syncEventList } from '../stores/events';
 import { authState } from '../stores/auth';
@@ -17,6 +18,7 @@ const route = useRoute();
 const eventId = computed(() => route.params.eventId as string);
 const ev = computed(() => findEvent(eventId.value));
 const eventName = computed(() => ev.value?.name || '参与者名录');
+const isTenantAdmin = computed(() => authState.user?.sysRole === 'TENANT_ADMIN');
 
 const items = ref<Participant[]>([]);
 const total = ref(0);
@@ -166,6 +168,69 @@ function showQr(p: Participant) {
   qrOpen.value = true;
 }
 
+/* ---------- student accounts from the roster ---------- */
+const accountOpen = ref(false);
+const accountTarget = ref<Participant | null>(null);
+function showAccount(p: Participant) {
+  accountTarget.value = p;
+  accountOpen.value = true;
+}
+watch(accountOpen, (open) => { if (!open) load(); });
+
+const bulkOpen = ref(false);
+const bulkBusy = ref(false);
+const bulkResult = ref<BulkStudentAccountResult | null>(null);
+function openBulk() {
+  bulkResult.value = null;
+  bulkOpen.value = true;
+}
+async function doBulk() {
+  bulkBusy.value = true;
+  try {
+    const res = await studentAccountApi.bulkIssue(eventId.value, []);
+    bulkResult.value = res;
+    await load();
+    toast.success(res.created ? `已为 ${res.created} 位参与者发放学生账号` : `没有需要新发放的账号，已有 ${res.alreadyIssued} 人`);
+  } catch (e) {
+    toastError(e);
+  } finally {
+    bulkBusy.value = false;
+  }
+}
+function credentialText(): string {
+  if (!bulkResult.value) return '';
+  const lines = ['编号,姓名,学生账号,初始密码,院校编码,登录地址'];
+  for (const a of bulkResult.value.accounts) {
+    lines.push([a.code, a.name, a.username, a.password, a.tenantCode, a.loginPath].map(csvCell).join(','));
+  }
+  return lines.join('\r\n');
+}
+function csvCell(value: string | null | undefined): string {
+  const s = String(value ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+async function copyCredentials() {
+  const text = credentialText();
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success('账号密码已复制');
+  } catch {
+    toast.warn('浏览器不允许自动复制，请下载 CSV');
+  }
+}
+function downloadCredentials() {
+  if (!bulkResult.value) return;
+  const blob = new Blob(['\uFEFF', credentialText()], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `student-accounts-${eventId.value}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+watch(bulkOpen, (open) => { if (!open && !bulkBusy.value) bulkResult.value = null; });
+
 /* ---------- P1-01 batch import / export ---------- */
 const importOpen = ref(false);
 const importText = ref('');
@@ -262,6 +327,7 @@ onMounted(load);
           <p>{{ eventName }} · 共 {{ total }} 人</p>
         </div>
         <div class="head-actions">
+          <button v-if="isTenantAdmin" class="btn ghost" @click="openBulk"><Icon name="users" />发放学生账号</button>
           <button class="btn ghost" @click="openImport"><Icon name="upload" />导入名册</button>
           <button class="btn ghost" @click="downloadCsv"><Icon name="download" />导出 CSV</button>
           <button class="btn ghost" @click="$router.push(`/events/${eventId}/qr-print`)"><Icon name="qr" />批量出码</button>
@@ -317,7 +383,7 @@ onMounted(load);
 
         <div class="table-wrap">
           <table class="tbl">
-            <thead><tr><th style="width: 38px">#</th><th>姓名 / 编号</th><th>邮箱</th><th>学院</th><th>座位号</th><th>签到状态</th><th>舞台阶段</th><th style="text-align: right">操作</th></tr></thead>
+            <thead><tr><th style="width: 38px">#</th><th>姓名 / 编号</th><th>邮箱</th><th>学院</th><th>座位号</th><th>签到状态</th><th>舞台阶段</th><th>学生账号</th><th style="text-align: right">操作</th></tr></thead>
             <tbody>
               <tr v-for="(p, i) in items" :key="p.id">
                 <td class="idx">{{ String((page - 1) * pageSize + i + 1).padStart(2, '0') }}</td>
@@ -333,16 +399,22 @@ onMounted(load);
                 <td><StatusPill :status="p.checkedIn ? 'CHECKED_IN' : 'NOT_CHECKED_IN'" /></td>
                 <td><StatusPill :status="p.stageStatus" /></td>
                 <td>
+                  <span v-if="p.studentUsername" class="pill green mono" style="font-size: 11px">{{ p.studentUsername }}</span>
+                  <button v-else-if="isTenantAdmin" class="btn sm ghost" @click="showAccount(p)">未发放</button>
+                  <span v-else class="muted fs12">—</span>
+                </td>
+                <td>
                   <div class="row-actions">
                     <button class="btn sm ghost" title="查看二维码" @click="showQr(p)"><Icon name="qr" /></button>
+                    <button v-if="isTenantAdmin" class="btn sm ghost" title="学生账号" @click="showAccount(p)"><Icon name="user" /></button>
                     <button class="btn sm ghost" @click="openEdit(p)">编辑</button>
                     <router-link class="btn sm ghost" :to="`/events/${eventId}/participants/${p.id}`">详情</router-link>
                     <button class="btn sm ghost danger" title="删除" @click="askDelete(p)"><Icon name="trash" /></button>
                   </div>
                 </td>
               </tr>
-              <tr v-if="!items.length && !loading"><td colspan="8" class="tc muted" style="padding: 32px">暂无参与者</td></tr>
-              <tr v-if="loading"><td colspan="8" class="tc muted" style="padding: 32px">加载中…</td></tr>
+              <tr v-if="!items.length && !loading"><td colspan="9" class="tc muted" style="padding: 32px">暂无参与者</td></tr>
+              <tr v-if="loading"><td colspan="9" class="tc muted" style="padding: 32px">加载中…</td></tr>
             </tbody>
           </table>
         </div>
@@ -358,6 +430,57 @@ onMounted(load);
         </div>
       </div>
     </main>
+
+    <!-- student account modal for one participant -->
+    <Modal v-model="accountOpen" title="学生登录账号" :subtitle="accountTarget?.name" :width="520">
+      <StudentAccountPanel v-if="accountTarget" :event-id="eventId" :participant-id="accountTarget.id"
+        :code="accountTarget.code" :name="accountTarget.name" />
+    </Modal>
+
+    <!-- bulk student-account issuance -->
+    <Modal v-model="bulkOpen" title="批量发放学生账号" subtitle="为尚未发放账号的参与者统一生成登录账号与初始密码" :width="760">
+      <template v-if="!bulkResult">
+        <p class="fs13">系统将为当前活动中<b>所有还没有学生账号</b>的参与者生成独立账号，并自动签发本人二维码。</p>
+        <div class="card pad mt16" style="background: var(--gold-wash); border-color: var(--gold-soft)">
+          <div class="fw6 fs13">请一次性交接账号密码</div>
+          <p class="fs12 muted mt4">初始密码只在发放结果中显示一次，系统不保存明文。请在此处复制或下载 CSV，再随名册一并发送给学生。</p>
+        </div>
+      </template>
+      <template v-else>
+        <div class="row" style="gap: 20px; flex-wrap: wrap">
+          <span class="pill green">本次发放 {{ bulkResult.created }} 人</span>
+          <span class="pill gold">已有账号 {{ bulkResult.alreadyIssued }} 人</span>
+          <span v-if="bulkResult.skipped" class="pill">跳过 {{ bulkResult.skipped }} 人</span>
+          <span class="fs12 muted">院校编码：<b class="mono">{{ bulkResult.tenantCode }}</b></span>
+        </div>
+        <div v-if="bulkResult.accounts.length" class="table-wrap mt16" style="max-height: 320px; overflow: auto">
+          <table class="tbl" style="min-width: 620px">
+            <thead><tr><th>编号</th><th>姓名</th><th>学生账号</th><th>初始密码</th></tr></thead>
+            <tbody>
+              <tr v-for="a in bulkResult.accounts" :key="a.participantId">
+                <td class="mono fs12">{{ a.code }}</td><td>{{ a.name }}</td>
+                <td class="mono fs12">{{ a.username }}</td><td class="mono fs12">{{ a.password }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="bulkResult.skippedRows.length" class="mt16">
+          <div class="fs12 fw6">未发放 / 跳过</div>
+          <div v-for="s in bulkResult.skippedRows" :key="s.participantId" class="fs12 muted mt4">{{ s.code }} {{ s.name }}：{{ s.reason }}</div>
+        </div>
+      </template>
+      <template #footer>
+        <template v-if="!bulkResult">
+          <button class="btn ghost" :disabled="bulkBusy" @click="bulkOpen = false">取消</button>
+          <button class="btn gold" :disabled="bulkBusy" @click="doBulk">{{ bulkBusy ? '发放中…' : '确认批量发放' }}</button>
+        </template>
+        <template v-else>
+          <button class="btn ghost" @click="bulkOpen = false">关闭</button>
+          <button class="btn ghost" :disabled="!bulkResult.accounts.length" @click="copyCredentials">复制账号密码</button>
+          <button class="btn primary" :disabled="!bulkResult.accounts.length" @click="downloadCredentials">下载 CSV</button>
+        </template>
+      </template>
+    </Modal>
 
     <!-- create / edit modal -->
     <Modal v-model="editorOpen" :title="editing ? '编辑参与者' : '手动建档'" :subtitle="eventName">

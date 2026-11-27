@@ -35,6 +35,7 @@ public class Authz {
     /** A tenant user may only touch their own tenant; platform admins are filtered out of business APIs. */
     public EventInfo requireEventAccess(String eventId) {
         CurrentUser cu = SecurityUtils.current();
+        if (cu.student()) throw ApiException.forbidden("学生账号仅可查看本人二维码与状态");
         EventInfo e = loadEvent(eventId);
         if (cu.display()) {
             if (!eventId.equals(cu.eventId())) throw ApiException.forbidden("大屏凭证不匹配该活动");

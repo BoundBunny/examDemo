@@ -142,6 +142,30 @@ public class QrService {
         return ids.get(0);
     }
 
+    /** Student reads must never create, rotate or repair a credential. */
+    public byte[] pngReadOnly(Authz.EventInfo event, String participantId, int size) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            SELECT canonical_payload,signing_key_id,token_hash,expires_at FROM participant_qr
+            WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='ACTIVE' AND deleted=0
+            """, event.tenantId(), event.id(), participantId);
+        if (rows.isEmpty()) throw ApiException.conflict("QR_NOT_ISSUED", "二维码尚未签发，请联系管理员");
+        Map<String, Object> row = rows.get(0);
+        Object storedExpiry = row.get("expires_at");
+        LocalDateTime expires = storedExpiry instanceof java.sql.Timestamp timestamp ? timestamp.toLocalDateTime()
+                : storedExpiry instanceof LocalDateTime dateTime ? dateTime : null;
+        if (expires == null || !expires.isAfter(Times.now())) {
+            throw ApiException.conflict("QR_EXPIRED", "二维码已过期，请联系管理员补发");
+        }
+        if (!keyId.equals(row.get("signing_key_id"))) {
+            throw ApiException.conflict("QR_KEY_UNAVAILABLE", "二维码签名密钥不可用，请联系管理员");
+        }
+        String token = tokenOf(String.valueOf(row.get("canonical_payload")));
+        if (!Crypto.constantTimeEquals(Crypto.sha256Hex(token), String.valueOf(row.get("token_hash")))) {
+            throw ApiException.conflict("QR_INTEGRITY_ERROR", "二维码校验失败，请联系管理员");
+        }
+        return renderPng(token, size);
+    }
+
     public byte[] png(Authz.EventInfo event, String participantId, int size) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT canonical_payload FROM participant_qr
@@ -155,6 +179,10 @@ public class QrService {
                 """, event.tenantId(), event.id(), participantId);
         }
         String token = tokenOf(String.valueOf(rows.get(0).get("canonical_payload")));
+        return renderPng(token, size);
+    }
+
+    private byte[] renderPng(String token, int size) {
         try {
             int dimension = Math.max(128, Math.min(size, 1024));
             BitMatrix matrix = new QRCodeWriter().encode(token, BarcodeFormat.QR_CODE, dimension, dimension);

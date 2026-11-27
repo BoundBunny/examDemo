@@ -39,3 +39,8 @@ frontend/coverage/
 backend/target/
 test-results/
 playwright-report/
+
+# ---- local documentation, prototypes and environment files ----
+/docs/
+/ui/
+/.env*

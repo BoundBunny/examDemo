@@ -32,6 +32,16 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.data(result.body()));
     }
 
+    @PostMapping("/student/login")
+    public ResponseEntity<Object> studentLogin(@Valid @RequestBody LoginRequest req,
+                                               HttpServletRequest request, HttpServletResponse response) {
+        AuthService.LoginResult result = authService.loginStudent(req.username(), req.password(), req.tenantCode(),
+                clientIp(request), request.getHeader("User-Agent"));
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()).toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, csrfCookie(result.csrfToken()).toString());
+        return ResponseEntity.ok(ApiResponse.data(result.body()));
+    }
+
     @PostMapping("/refresh")
     public ResponseEntity<Object> refresh(@CookieValue(value = RT_COOKIE, required = false) String refreshToken,
                                           @CookieValue(value = CSRF_COOKIE, required = false) String csrfCookie,

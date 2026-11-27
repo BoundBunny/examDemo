@@ -2,7 +2,57 @@
    礼序 LIXU — API type definitions
    ============================================================ */
 
-export type SysRole = 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'ENTRY_STAFF' | 'STAGE_STAFF' | 'DISPLAY' | string;
+export type SysRole = 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'STUDENT' | 'ENTRY_STAFF' | 'STAGE_STAFF' | 'DISPLAY' | string;
+
+export interface StudentEvent {
+  eventId: string;
+  eventName: string;
+  eventCode: string;
+  venue: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  eventStatus: string;
+  participantId: string;
+  name: string;
+  code: string;
+  seatNo: string | null;
+  college: string | null;
+  program: string | null;
+  checkedIn: boolean;
+  checkedInAt: string | null;
+  checkinRound: number;
+  stageStatus: string;
+  stageRound: number;
+}
+
+export interface StudentAccount {
+  exists: boolean;
+  userId?: string;
+  username?: string;
+  tenantCode?: string;
+  status?: number;
+  loginPath?: string;
+}
+
+export interface StudentCredential {
+  participantId: string;
+  code: string;
+  name: string;
+  username: string;
+  password: string;
+  tenantCode: string;
+  loginPath: string;
+}
+
+export interface BulkStudentAccountResult {
+  tenantCode: string;
+  loginPath: string;
+  created: number;
+  skipped: number;
+  alreadyIssued: number;
+  accounts: StudentCredential[];
+  skippedRows: Array<{ participantId: string; code: string; name: string; reason: string }>;
+}
 
 export interface User {
   id: string;
@@ -102,6 +152,8 @@ export interface Participant {
   checkedIn: boolean;
   checkedInAt: string | null;
   checkedInByName: string | null;
+  studentUsername?: string | null;
+  studentAccountExists?: boolean;
   stageStatus: StageStatus;
   stageRound: number;
   checkinRound: number;

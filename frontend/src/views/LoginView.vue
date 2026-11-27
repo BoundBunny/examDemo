@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import { login, roleHome } from '../stores/auth';
@@ -7,6 +7,8 @@ import { toast, toastError } from '../composables/toast';
 
 const router = useRouter();
 const route = useRoute();
+const studentMode = computed(() => route.name === 'student-login');
+const tenantCode = ref('');
 
 const username = ref('');
 const password = ref('');
@@ -32,12 +34,18 @@ async function submit() {
     toast.warn('请输入用户名和密码');
     return;
   }
+  if (studentMode.value && !tenantCode.value.trim()) {
+    toast.warn('请输入管理员提供的院校编码');
+    return;
+  }
   loading.value = true;
   try {
-    const user = await login(username.value.trim(), password.value);
+    const user = await login(username.value.trim(), password.value, tenantCode.value.trim(), studentMode.value);
     toast.success(`欢迎回来，${user.displayName}`);
     const redirect = route.query.redirect as string | undefined;
-    router.replace(redirect && redirect !== '/login' ? redirect : roleHome(user.sysRole));
+    const safeRedirect = redirect?.startsWith('/') && !redirect.startsWith('//') && !['/login', '/student/login'].includes(redirect);
+    router.replace(user.sysRole === 'STUDENT' ? '/student' : safeRedirect ? redirect! : roleHome(user.sysRole));
+    password.value = '';
   } catch (e) {
     toastError(e);
   } finally {
@@ -77,17 +85,21 @@ async function submit() {
     <section class="auth-panel">
       <div class="auth-form">
         <div class="af-head">
-          <h2>欢迎回来</h2>
-          <p>登录以进入典礼运营控制台</p>
+          <h2>{{ studentMode ? '学生登录' : '欢迎回来' }}</h2>
+          <p>{{ studentMode ? '使用管理员发放的账号，查看本人的二维码与典礼状态' : '登录以进入典礼运营控制台' }}</p>
         </div>
 
-        <div class="role-tabs mt20">
+        <div v-if="!studentMode" class="role-tabs mt20">
           <div class="role-tab" :class="{ active: activeRole === 0 }" @click="activeRole = 0">运营管理员</div>
           <div class="role-tab" :class="{ active: activeRole === 1 }" @click="activeRole = 1">现场工作人员</div>
-          <div class="role-tab" :class="{ active: activeRole === 2 }" @click="activeRole = 2">大屏设备</div>
+          <router-link class="role-tab" to="/student/login">学生登录</router-link>
         </div>
 
         <form @submit.prevent="submit">
+          <div class="field">
+            <label for="tenant-code">院校编码{{ studentMode ? ' *' : '（同名账号需填写）' }}</label>
+            <input id="tenant-code" v-model="tenantCode" class="input" placeholder="请输入管理员提供的院校编码" :required="studentMode" autocomplete="organization" />
+          </div>
           <div class="field">
             <label>登录账号</label>
             <div class="input-ico">
@@ -113,8 +125,9 @@ async function submit() {
           </button>
         </form>
 
-        <div class="auth-sep">或使用演示账号快速登录</div>
-        <div class="demo-grid">
+        <router-link v-if="studentMode" to="/login" class="btn ghost block mt16">管理员 / 工作人员登录</router-link>
+        <div v-if="!studentMode" class="auth-sep">或使用演示账号快速登录</div>
+        <div v-if="!studentMode" class="demo-grid">
           <button v-for="a in demoAccounts" :key="a.username" class="demo-card" type="button" @click="fill(a)">
             <b>{{ a.label }}</b>
             <span>{{ a.username }} / {{ a.password }}</span>

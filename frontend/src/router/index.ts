@@ -4,6 +4,18 @@ import { authState, bootstrapAuth, roleHome } from '../stores/auth';
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
   {
+    path: '/student/login',
+    name: 'student-login',
+    component: () => import('../views/LoginView.vue'),
+    meta: { public: true, title: '学生登录' },
+  },
+  {
+    path: '/student',
+    name: 'student',
+    component: () => import('../views/StudentView.vue'),
+    meta: { student: true, title: '我的典礼' },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('../views/LoginView.vue'),
@@ -119,14 +131,16 @@ router.beforeEach(async (to) => {
   }
   const loggedIn = !!authState.user;
   if (to.meta.public) {
-    if (to.name === 'login' && loggedIn) {
+    if ((to.name === 'login' || (to.name === 'student-login' && authState.user?.sysRole === 'STUDENT')) && loggedIn) {
       return roleHome(authState.user?.sysRole);
     }
     return true;
   }
   if (!loggedIn) {
-    return { path: '/login', query: { redirect: to.fullPath } };
+    return { path: to.meta.student ? '/student/login' : '/login', query: { redirect: to.fullPath } };
   }
+  if (authState.user?.sysRole === 'STUDENT' && !to.meta.student) return '/student';
+  if (to.meta.student && authState.user?.sysRole !== 'STUDENT') return roleHome(authState.user?.sysRole);
   return true;
 });
 

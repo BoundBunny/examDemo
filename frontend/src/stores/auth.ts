@@ -28,6 +28,7 @@ export const isAuthenticated = computed(() => !!authState.user);
 
 export function roleHome(role: string | undefined | null): string {
   if (role === 'PLATFORM_ADMIN') return '/platform/tenants';
+  if (role === 'STUDENT') return '/student';
   return '/dashboard';
 }
 
@@ -53,8 +54,10 @@ export function clearAuth() {
   authState.ready = false;
 }
 
-export async function login(username: string, password: string) {
-  const res = await authApi.login(username, password);
+export async function login(username: string, password: string, tenantCode = '', student = false) {
+  const res = student
+    ? await authApi.studentLogin(username, password, tenantCode)
+    : await authApi.login(username, password, tenantCode || undefined);
   persistToken(res.accessToken);
   if (res.csrfToken) {
     document.cookie = `${CSRF_STORAGE}=${encodeURIComponent(res.csrfToken)}; path=/; SameSite=Lax`;

@@ -44,7 +44,9 @@ public class AuthService {
             FROM sys_user u
             JOIN sys_role r ON r.id = u.role_id
             LEFT JOIN tenant t ON t.id = u.tenant_id
-            WHERE u.username = ? AND u.deleted = 0
+            WHERE u.username = ? AND u.deleted = 0 AND r.deleted=0
+              AND (u.tenant_id IS NULL OR (t.deleted=0 AND t.status='ACTIVE'
+                   AND (t.expires_at IS NULL OR t.expires_at>UTC_TIMESTAMP(3))))
             """ + (tenantCode == null || tenantCode.isBlank() ? "" : " AND t.code = ? ");
         try {
             if (tenantCode == null || tenantCode.isBlank()) {
@@ -77,6 +79,15 @@ public class AuthService {
     }
 
     public LoginResult login(String username, String password, String tenantCode, String ip, String userAgent) {
+        return login(username, password, tenantCode, ip, userAgent, false);
+    }
+
+    public LoginResult loginStudent(String username, String password, String tenantCode, String ip, String userAgent) {
+        if (tenantCode == null || tenantCode.isBlank()) throw ApiException.badRequest("TENANT_REQUIRED", "学生登录需要院校编码");
+        return login(username, password, tenantCode, ip, userAgent, true);
+    }
+
+    private LoginResult login(String username, String password, String tenantCode, String ip, String userAgent, boolean studentOnly) {
         UserRow u = findByUsername(username, tenantCode);
         if (u == null) throw ApiException.unauthorized("用户名或密码错误");
         if (u.status() != 1) throw ApiException.forbidden("账号已被停用");
@@ -86,6 +97,9 @@ public class AuthService {
         if (!passwordEncoder.matches(password, u.passwordHash())) {
             jdbc.update("UPDATE sys_user SET failed_attempts = failed_attempts + 1 WHERE id = ?", u.id());
             throw ApiException.unauthorized("用户名或密码错误");
+        }
+        if (studentOnly && !"STUDENT".equals(u.roleCode())) {
+            throw ApiException.forbidden("请使用管理员发放的学生账号登录");
         }
         jdbc.update("UPDATE sys_user SET failed_attempts = 0, last_login_at = ? WHERE id = ?", Timestamp.valueOf(Times.now()), u.id());
         CurrentUser cu = new CurrentUser(u.id(), u.tenantId(), u.username(), u.displayName(), u.roleCode(), "USER", null);
@@ -125,7 +139,9 @@ public class AuthService {
             JOIN sys_user u ON u.id = r.user_id
             JOIN sys_role sr ON sr.id = u.role_id
             LEFT JOIN tenant t ON t.id = u.tenant_id
-            WHERE r.token_hash = ?
+            WHERE r.token_hash = ? AND u.deleted=0 AND sr.deleted=0
+              AND (u.tenant_id IS NULL OR (t.deleted=0 AND t.status='ACTIVE'
+                   AND (t.expires_at IS NULL OR t.expires_at>UTC_TIMESTAMP(3))))
             """, hash);
         if (rows.isEmpty()) throw ApiException.unauthorized("刷新凭证无效");
         Map<String, Object> r = rows.get(0);
@@ -174,9 +190,15 @@ public class AuthService {
             SELECT u.id,u.tenant_id,u.username,u.display_name,u.password_hash,u.status,u.locked_until,
                    r.code AS role_code,t.name AS tenant_name
             FROM sys_user u JOIN sys_role r ON r.id=u.role_id LEFT JOIN tenant t ON t.id=u.tenant_id
-            WHERE u.id=?
+            WHERE u.id=? AND u.deleted=0 AND u.status=1 AND r.deleted=0
+              AND (u.tenant_id IS NULL OR (t.deleted=0 AND t.status='ACTIVE'
+                   AND (t.expires_at IS NULL OR t.expires_at>UTC_TIMESTAMP(3))))
             """, (rs, i) -> map(rs), cu.id()).stream().findFirst()
                 .orElseThrow(() -> ApiException.unauthorized("账号不存在"));
+        if (cu.student()) {
+            if (!"STUDENT".equals(u.roleCode())) throw ApiException.unauthorized("学生账号权限已变更，请重新登录");
+            return Map.of("user", userView(u), "memberships", List.of(), "events", List.of());
+        }
         List<Map<String, Object>> memberships = new ArrayList<>();
         jdbc.query("""
             SELECT em.event_id, e.name AS event_name, em.role_code

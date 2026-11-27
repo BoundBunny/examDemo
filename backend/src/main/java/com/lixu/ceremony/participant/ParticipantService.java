@@ -52,8 +52,11 @@ public class ParticipantService {
         String pagedWhere = where.toString().replace("tenant_id=?", "p.tenant_id=?")
             .replace("event_id=?", "p.event_id=?").replace("deleted=0", "p.deleted=0");
         List<Map<String, Object>> rows = jdbc.queryForList(
-            "SELECT p.*, u.display_name AS checked_in_by_name FROM participant p"
+            "SELECT p.*, u.display_name AS checked_in_by_name, su.username AS student_username"
+                + " FROM participant p"
                 + " LEFT JOIN sys_user u ON u.id=p.checked_in_by"
+                + " LEFT JOIN student_participant sp ON sp.participant_id=p.id AND sp.tenant_id=p.tenant_id AND sp.event_id=p.event_id"
+                + " LEFT JOIN sys_user su ON su.id=sp.user_id AND su.deleted=0"
                 + pagedWhere
                 + " ORDER BY p.checked_in DESC, p.code ASC LIMIT ? OFFSET ?", args.toArray());
         List<Map<String, Object>> items = new ArrayList<>();
@@ -179,11 +182,15 @@ public class ParticipantService {
     /** P1-01: download the roster as UTF-8 CSV (with BOM for Excel). */
     public byte[] exportCsv(Authz.EventInfo event) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT code,name,email,seat_no,college,program,note,checked_in,stage_status
-            FROM participant WHERE tenant_id=? AND event_id=? AND deleted=0 ORDER BY code ASC
+            SELECT p.code,p.name,p.email,p.seat_no,p.college,p.program,p.note,p.checked_in,p.stage_status,
+                   su.username AS student_username
+            FROM participant p
+            LEFT JOIN student_participant sp ON sp.participant_id=p.id AND sp.tenant_id=p.tenant_id AND sp.event_id=p.event_id
+            LEFT JOIN sys_user su ON su.id=sp.user_id AND su.deleted=0
+            WHERE p.tenant_id=? AND p.event_id=? AND p.deleted=0 ORDER BY p.code ASC
             """, event.tenantId(), event.id());
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("编号,姓名,邮箱,座位号,学院,专业,备注,签到状态,舞台状态\r\n");
+        sb.append("编号,姓名,邮箱,座位号,学院,专业,备注,签到状态,舞台状态,学生账号\r\n");
         for (Map<String, Object> r : rows) {
             sb.append(csv(r.get("code"))).append(',')
               .append(csv(r.get("name"))).append(',')
@@ -193,7 +200,8 @@ public class ParticipantService {
               .append(csv(r.get("program"))).append(',')
               .append(csv(r.get("note"))).append(',')
               .append(((Number) r.get("checked_in")).intValue() == 1 ? "已签到" : "未签到").append(',')
-              .append(csv(r.get("stage_status"))).append("\r\n");
+              .append(csv(r.get("stage_status"))).append(',')
+              .append(csv(r.get("student_username"))).append("\r\n");
         }
         return sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
@@ -237,8 +245,11 @@ public class ParticipantService {
 
     public Map<String, Object> load(Authz.EventInfo event, String participantId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT p.*, u.display_name AS checked_in_by_name
-            FROM participant p LEFT JOIN sys_user u ON u.id=p.checked_in_by
+            SELECT p.*, u.display_name AS checked_in_by_name, su.username AS student_username
+            FROM participant p
+            LEFT JOIN sys_user u ON u.id=p.checked_in_by
+            LEFT JOIN student_participant sp ON sp.participant_id=p.id AND sp.tenant_id=p.tenant_id AND sp.event_id=p.event_id
+            LEFT JOIN sys_user su ON su.id=sp.user_id AND su.deleted=0
             WHERE p.tenant_id=? AND p.event_id=? AND p.id=? AND p.deleted=0
             """, event.tenantId(), event.id(), participantId);
         if (rows.isEmpty()) throw ApiException.notFound("PARTICIPANT_NOT_FOUND", "找不到该参与者");
@@ -258,6 +269,9 @@ public class ParticipantService {
         v.put("checkedIn", ((Number) row.get("checked_in")).intValue() == 1);
         v.put("checkedInAt", iso(row.get("checked_in_at")));
         v.put("checkedInByName", row.get("checked_in_by_name"));
+        Object studentUsername = row.get("student_username");
+        v.put("studentUsername", studentUsername);
+        v.put("studentAccountExists", studentUsername != null);
         v.put("createdAt", iso(row.get("created_at")));
         v.put("stageStatus", row.get("stage_status"));
         v.put("checkinRound", row.get("checkin_round"));

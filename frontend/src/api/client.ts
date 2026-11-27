@@ -28,6 +28,9 @@ import type {
   StageState,
   StatsOverview,
   Tenant,
+  StudentEvent,
+  StudentAccount,
+  BulkStudentAccountResult,
 } from './types';
 
 export const TOKEN_KEY = 'lixu_access_token';
@@ -113,7 +116,7 @@ http.interceptors.response.use(
     const cfg = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
     const status = error.response?.status ?? 0;
 
-    if (status === 401 && cfg && !cfg._retried && !String(cfg.url).includes('/auth/refresh')) {
+    if (status === 401 && cfg && !cfg._retried && !['/auth/refresh', '/auth/login', '/auth/student/login'].includes(String(cfg.url))) {
       cfg._retried = true;
       if (!refreshing) {
         refreshing = doRefresh().finally(() => {
@@ -168,7 +171,9 @@ async function del<T>(url: string): Promise<T> {
 
 /* ----------------------------- auth ----------------------------- */
 export const authApi = {
-  login: (username: string, password: string) => post<LoginResult>('/auth/login', { username, password }),
+  login: (username: string, password: string, tenantCode?: string) => post<LoginResult>('/auth/login', { username, password, tenantCode }),
+  studentLogin: (username: string, password: string, tenantCode: string) =>
+    post<LoginResult>('/auth/student/login', { username, password, tenantCode }),
   logout: () => post<void>('/auth/logout'),
   me: () => get<MeResult>('/auth/me'),
 };
@@ -176,6 +181,21 @@ export const authApi = {
 /* ----------------------------- me / events ----------------------------- */
 export const meApi = {
   events: () => get<EventSummary[]>('/me/events'),
+};
+
+export const studentApi = {
+  events: () => get<StudentEvent[]>('/student/events'),
+  event: (eventId: string) => get<StudentEvent>(`/student/events/${eventId}`),
+  qrUrl: (eventId: string) => `/api/student/events/${eventId}/qrcode.png`,
+};
+
+export const studentAccountApi = {
+  status: (eventId: string, participantId: string) =>
+    get<StudentAccount>(`/events/${eventId}/participants/${participantId}/student-account`),
+  issue: (eventId: string, participantId: string, body: { username: string; password: string }, key: string) =>
+    post<StudentAccount>(`/events/${eventId}/participants/${participantId}/student-account`, body, { 'Idempotency-Key': key }),
+  bulkIssue: (eventId: string, participantIds: string[] = []) =>
+    post<BulkStudentAccountResult>(`/events/${eventId}/participants/student-accounts/bulk`, { participantIds }),
 };
 
 export const tenantApi = {

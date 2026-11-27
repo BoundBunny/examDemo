@@ -13,5 +13,6 @@ public record CurrentUser(
     public boolean platformAdmin() { return "PLATFORM_ADMIN".equals(sysRole); }
     public boolean tenantAdmin() { return "TENANT_ADMIN".equals(sysRole); }
     public boolean eventStaff() { return "EVENT_STAFF".equals(sysRole); }
+    public boolean student() { return "STUDENT".equals(sysRole); }
     public boolean display() { return "DISPLAY".equals(tokenType); }
 }
