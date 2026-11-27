@@ -119,6 +119,12 @@ public class DataSeeder implements ApplicationRunner {
             jdbc.update("""
                 UPDATE participant SET checked_in=1, checked_in_at=?, checked_in_by=? WHERE id=?
                 """, checkinAt, staff1, participantIds[i]);
+            jdbc.update("""
+                INSERT INTO audit_log(id,scope_kind,tenant_id,event_id,actor_id,actor_name,role_code,
+                  participant_id,command_id,trace_id,action,target_type,outcome,result_code,target_id,created_at)
+                VALUES(?, 'EVENT',?,?,?,?, 'ENTRY_STAFF',?,?,?, 'CHECKIN','PARTICIPANT','SUCCESS','OK',?,?)
+                """, Crypto.uuid7(), tenant, event, staff1, "签到员·李明",
+                participantIds[i], command, Crypto.uuid7(), participantIds[i], checkinAt);
             if (i < 8) queue(tenant, event, staff2, participantIds[i], checkin, i);
         }
         log.info("Seeded tenant={}, event={}, 24 participants, 12 checked in", tenant, event);
