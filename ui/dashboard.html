@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据看板 · 礼序 LIXU</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-nav="dashboard" data-crumb="工作台 / 数据看板">
+<div class="app">
+  <aside class="sidebar" data-sidebar></aside>
+  <div class="main">
+    <header class="topbar" data-topbar></header>
+    <main class="page">
+
+      <!-- page head -->
+      <div class="pg-head">
+        <div>
+          <div class="eyebrow">Dashboard · 运营总览</div>
+          <h2>毕业典礼运营看板</h2>
+          <p>聚合签到、候场与舞台进度，实时掌握整场典礼的每一个环节。</p>
+        </div>
+        <div class="head-actions">
+          <div class="chip-row">
+            <button class="chip active">今日</button>
+            <button class="chip">本周</button>
+            <button class="chip">本月</button>
+          </div>
+          <button class="btn ghost"><i data-ic="download"></i>导出报表</button>
+          <button class="btn primary"><i data-ic="plus"></i>新建活动</button>
+        </div>
+      </div>
+
+      <!-- hero event banner -->
+      <section class="card" style="border:0;overflow:hidden;position:relative;background:linear-gradient(120deg,#18304A 0%,#132640 52%,#0E1E33 100%);color:#EDE3CE;margin-bottom:18px">
+        <div style="position:absolute;inset:0;pointer-events:none;background:radial-gradient(560px 320px at 88% -20%,rgba(201,164,99,.30),transparent 62%),radial-gradient(420px 300px at 4% 130%,rgba(96,126,160,.28),transparent 60%)"></div>
+        <div style="position:absolute;right:-40px;bottom:-70px;opacity:.10;pointer-events:none">
+          <svg width="360" height="360" viewBox="0 0 24 24" fill="none" stroke="#E7D9B8" stroke-width=".6"><path d="M4 21V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13M2 21h20M8 6V4h8v2M9 10h.01M15 10h.01M9 14h.01M15 14h.01M9 18h.01M15 18h.01M12 9v2"/></svg>
+        </div>
+        <div style="position:relative;display:grid;grid-template-columns:1.5fr .9fr;gap:24px;padding:28px 32px">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <span class="pill" style="background:rgba(111,207,151,.16);color:#8FE3AF"><span class="dot"></span>正在进行</span>
+              <span style="font-size:12px;letter-spacing:2px;color:#93A7BD">2024.06.28 · 周五 09:00 — 17:00</span>
+            </div>
+            <h2 class="serif" style="font-size:31px;letter-spacing:2px;margin-top:14px;color:#F5ECD8">2024 届毕业典礼 · 展望未来学院</h2>
+            <div style="display:flex;align-items:center;gap:18px;margin-top:12px;font-size:12.5px;color:#A9B9CA;flex-wrap:wrap">
+              <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i data-ic="location" class="ic" style="width:14px;height:14px"></i>启航大礼堂</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i data-ic="users" class="ic" style="width:14px;height:14px"></i>1,284 位毕业生</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i data-ic="mic" class="ic" style="width:14px;height:14px"></i>舞台 · 第 3 轮</span>
+            </div>
+            <div style="margin-top:22px;max-width:520px">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:#A9B9CA;margin-bottom:7px"><span>签到进度</span><span><b style="color:#EEDFC0;font-weight:600">1,187</b> / 1,284 · 92.4%</span></div>
+              <div class="progress" style="background:rgba(255,255,255,.12)"><i style="width:92.4%"></i></div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:center;gap:14px;border-left:1px solid rgba(255,255,255,.12);padding-left:26px">
+            <div style="display:flex;gap:26px">
+              <div><div class="serif" style="font-size:38px;color:#F3E8CE;line-height:1">1187</div><div style="font-size:11.5px;color:#8FA3BA;margin-top:5px;letter-spacing:1px">已签到</div></div>
+              <div><div class="serif" style="font-size:38px;color:#E0C488;line-height:1">968</div><div style="font-size:11.5px;color:#8FA3BA;margin-top:5px;letter-spacing:1px">已完成授位</div></div>
+            </div>
+            <div style="display:flex;gap:10px;margin-top:4px">
+              <a class="btn gold sm" href="checkin.html"><i data-ic="scan"></i>前往签到台</a>
+              <a class="btn ghost sm" href="stage.html" style="background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:#E7DCC6"><i data-ic="mic"></i>舞台控制台</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPI -->
+      <div class="kpi-grid mb20">
+        <div class="kpi">
+          <div class="k-top"><span>总登记人数</span><span class="k-ico"><i data-ic="users"></i></span></div>
+          <div class="k-val">1,284</div>
+          <div class="k-foot"><i data-ic="up"></i><b>24</b> 较昨日新增建档</div>
+        </div>
+        <div class="kpi accent">
+          <div class="k-top"><span>已签到人数</span><span class="k-ico"><i data-ic="checkCircle"></i></span></div>
+          <div class="k-val">1,187</div>
+          <div class="k-foot"><i data-ic="up"></i><b>92.4%</b> 签到率</div>
+        </div>
+        <div class="kpi">
+          <div class="k-top"><span>未签到人数</span><span class="k-ico"><i data-ic="clock"></i></span></div>
+          <div class="k-val">97</div>
+          <div class="k-foot">分母 1,284 · 现场补扫中</div>
+        </div>
+        <div class="kpi">
+          <div class="k-top"><span>等候上台人数</span><span class="k-ico"><i data-ic="list"></i></span></div>
+          <div class="k-val">214</div>
+          <div class="k-foot">平均等待约 <b>4′12″</b></div>
+        </div>
+        <div class="kpi">
+          <div class="k-top"><span>正在上台人数</span><span class="k-ico"><i data-ic="mic"></i></span></div>
+          <div class="k-val">1</div>
+          <div class="k-foot">同时仅一人 · 当前第 3 轮</div>
+        </div>
+        <div class="kpi">
+          <div class="k-top"><span>已完成上台</span><span class="k-ico"><i data-ic="trophy"></i></span></div>
+          <div class="k-val">968</div>
+          <div class="k-foot"><i data-ic="up"></i><b>+126</b> 本小时</div>
+        </div>
+      </div>
+
+      <!-- charts row -->
+      <div class="grid g3 mb20" style="grid-template-columns:1.7fr 1fr">
+        <div class="card pad">
+          <div class="sec-head">
+            <div><div class="sec-title">签到趋势</div><div class="sec-sub">按小时统计的有效签到人数 · 今日</div></div>
+            <div class="chip-row"><button class="chip active">今日</button><button class="chip">近 7 天</button></div>
+          </div>
+          <div data-chart="line" data-height="240" data-series="0,34,120,268,412,540,655,742,838,912,1002,1088,1187" data-labels="08:30,09:30,10:30,11:30,12:30,13:30,14:30,15:30,16:30"></div>
+          <div class="row mt16" style="gap:24px;padding-top:14px;border-top:1px dashed var(--line-2)">
+            <div><div class="fs12 muted">签到峰值</div><div class="serif fw6" style="font-size:18px">10:30 — 11:30</div></div>
+            <div><div class="fs12 muted">平均签到耗时</div><div class="serif fw6" style="font-size:18px">3.8 秒 / 人</div></div>
+            <div><div class="fs12 muted">重扫申请</div><div class="serif fw6" style="font-size:18px">6 次</div></div>
+          </div>
+        </div>
+        <div class="card pad">
+          <div class="sec-head"><div><div class="sec-title">舞台状态分布</div><div class="sec-sub">当前轮次构成</div></div></div>
+          <div class="donut-wrap" style="justify-content:center">
+            <div data-chart="donut" data-center="1,284" data-csub="参与者" data-segments="968:#3B5878,214:#C9A463,1:#4F7A5C,101:#DCC188"></div>
+          </div>
+          <div class="legend" style="margin-top:18px">
+            <div class="lg"><i style="background:#3B5878"></i>已完成授位<b>968</b></div>
+            <div class="lg"><i style="background:#C9A463"></i>候场等待<b>214</b></div>
+            <div class="lg"><i style="background:#4F7A5C"></i>舞台上<b>1</b></div>
+            <div class="lg"><i style="background:#DCC188"></i>未入场<b>101</b></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- queue + feed -->
+      <div class="grid g3" style="grid-template-columns:1.7fr 1fr">
+        <div class="card pad">
+          <div class="sec-head">
+            <div><div class="sec-title">舞台候场队列</div><div class="sec-sub">实时同步 · 下一批上场的毕业生</div></div>
+            <a class="link-more" href="stage.html">舞台控制台<i data-ic="right"></i></a>
+          </div>
+          <div class="table-wrap">
+            <table class="tbl tight">
+              <thead><tr><th>#</th><th>毕业生</th><th>公开编号</th><th>座位</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="idx">01</td>
+                  <td><div class="name-cell"><span class="avatar gold">张</span><div><div class="nm">张明远</div><div class="sub">计算机学院 · 硕士</div></div></div></td>
+                  <td class="num">A-014</td><td class="num">A-01-14</td>
+                  <td><span class="pill solid-green"><span class="dot"></span>舞台上</span></td>
+                  <td><div class="row-actions"><button class="btn sm soft">查看</button></div></td>
+                </tr>
+                <tr>
+                  <td class="idx">02</td>
+                  <td><div class="name-cell"><span class="avatar blue">李</span><div><div class="nm">李思远</div><div class="sub">软件工程学院 · 学士</div></div></div></td>
+                  <td class="num">B-032</td><td class="num">B-02-08</td>
+                  <td><span class="pill amber"><span class="dot"></span>候场中</span></td>
+                  <td><div class="row-actions"><button class="btn sm ghost">下一位</button></div></td>
+                </tr>
+                <tr>
+                  <td class="idx">03</td>
+                  <td><div class="name-cell"><span class="avatar plum">王</span><div><div class="nm">王雅琴</div><div class="sub">外国语学院 · 学士</div></div></div></td>
+                  <td class="num">C-008</td><td class="num">C-01-08</td>
+                  <td><span class="pill gray"><span class="dot"></span>等待中</span></td>
+                  <td><div class="row-actions"><button class="btn sm ghost">查看</button></div></td>
+                </tr>
+                <tr>
+                  <td class="idx">04</td>
+                  <td><div class="name-cell"><span class="avatar green">陈</span><div><div class="nm">陈可欣</div><div class="sub">设计学院 · 学士</div></div></div></td>
+                  <td class="num">A-077</td><td class="num">A-04-07</td>
+                  <td><span class="pill gray"><span class="dot"></span>等待中</span></td>
+                  <td><div class="row-actions"><button class="btn sm ghost">查看</button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="col" style="gap:18px">
+          <div class="card pad">
+            <div class="sec-head"><div><div class="sec-title">实时动态</div><div class="sec-sub">最近操作</div></div><a class="link-more" href="audit.html">全部<i data-ic="right"></i></a></div>
+            <div class="feed">
+              <div class="feed-item"><span class="avatar green">李</span><div class="f-body"><b>李明</b> 完成签到<p>签到台 · ENTRY_STAFF</p></div><div class="f-time">刚刚</div></div>
+              <div class="feed-item"><span class="avatar blue">系</span><div class="f-body"><b>系统</b> 呼叫下一位 张明远<p>舞台 · 第 3 轮</p></div><div class="f-time">2 分钟前</div></div>
+              <div class="feed-item"><span class="avatar rose">王</span><div class="f-body"><b>王雅</b> 申请重扫许可<p>需管理员审批</p></div><div class="f-time">4 分钟前</div></div>
+              <div class="feed-item"><span class="avatar gold">张</span><div class="f-body"><b>张明远</b> 完成授位<p>舞台 · ON_STAGE → DONE</p></div><div class="f-time">6 分钟前</div></div>
+              <div class="feed-item"><span class="avatar plum">陈</span><div class="f-body"><b>陈可欣</b> 加入候场队列<p>舞台 · WAITING</p></div><div class="f-time">9 分钟前</div></div>
+            </div>
+          </div>
+          <div class="card pad" style="background:linear-gradient(160deg,#FBF3E1,#F4EBD9);border-color:var(--gold-soft)">
+            <div class="row" style="gap:12px;align-items:flex-start">
+              <span class="k-ico" style="width:38px;height:38px;border-radius:11px;background:#fff;color:var(--gold-ink);display:grid;place-items:center;flex:0 0 38px"><i data-ic="shield"></i></span>
+              <div class="grow">
+                <div class="fw6" style="font-size:14px">2 条重扫申请待审批</div>
+                <div class="fs12 muted mt4">需管理员确认后，现场方可对原码重新放行。</div>
+                <a class="btn sm gold mt12" href="approvals.html">前往审批<i data-ic="right"></i></a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>

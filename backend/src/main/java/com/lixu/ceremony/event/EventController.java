@@ -1,0 +1,134 @@
+package com.lixu.ceremony.event;
+
+import com.lixu.ceremony.auth.CurrentUser;
+import com.lixu.ceremony.auth.SecurityUtils;
+import com.lixu.ceremony.common.ApiException;
+import com.lixu.ceremony.common.ApiResponse;
+import com.lixu.ceremony.common.Times;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.*;
+
+import java.sql.Timestamp;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api")
+public class EventController {
+    private final JdbcTemplate jdbc;
+    private final Authz authz;
+
+    public EventController(JdbcTemplate jdbc, Authz authz) {
+        this.jdbc = jdbc;
+        this.authz = authz;
+    }
+
+    @GetMapping("/me/events")
+    public ResponseEntity<Object> myEvents() {
+        CurrentUser cu = SecurityUtils.current();
+        String sql;
+        Object[] args;
+        if (cu.platformAdmin()) {
+            sql = """
+                SELECT e.id,e.tenant_id,e.code,e.name,e.venue,e.starts_at,e.ends_at,e.status,'PLATFORM_ADMIN' AS role_code,t.name tenant_name
+                FROM event e JOIN tenant t ON t.id=e.tenant_id WHERE e.deleted=0 ORDER BY e.starts_at DESC
+                """;
+            args = new Object[]{};
+        } else if (cu.tenantAdmin()) {
+            sql = """
+                SELECT e.id,e.tenant_id,e.code,e.name,e.venue,e.starts_at,e.ends_at,e.status,'TENANT_ADMIN' AS role_code,t.name tenant_name
+                FROM event e JOIN tenant t ON t.id=e.tenant_id
+                WHERE e.tenant_id=? AND e.deleted=0 ORDER BY e.starts_at DESC
+                """;
+            args = new Object[]{cu.tenantId()};
+        } else {
+            sql = """
+                SELECT e.id,e.tenant_id,e.code,e.name,e.venue,e.starts_at,e.ends_at,e.status,
+                       MIN(em.role_code) AS role_code,t.name tenant_name
+                FROM event e JOIN tenant t ON t.id=e.tenant_id
+                JOIN event_member em ON em.event_id=e.id AND em.tenant_id=e.tenant_id AND em.user_id=? AND em.enabled=1
+                WHERE e.tenant_id=? AND e.deleted=0
+                GROUP BY e.id,e.tenant_id,e.code,e.name,e.venue,e.starts_at,e.ends_at,e.status,t.name
+                ORDER BY e.starts_at DESC
+                """;
+            args = new Object[]{cu.id(), cu.tenantId()};
+        }
+        List<Map<String, Object>> items = jdbc.query(sql, (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            String eventId = rs.getString("id");
+            m.put("id", eventId);
+            m.put("tenantId", rs.getString("tenant_id"));
+            m.put("tenantName", rs.getString("tenant_name"));
+            m.put("code", rs.getString("code"));
+            m.put("name", rs.getString("name"));
+            m.put("venue", rs.getString("venue"));
+            Timestamp st = rs.getTimestamp("starts_at");
+            Timestamp en = rs.getTimestamp("ends_at");
+            m.put("startsAt", st == null ? null : Times.iso(st.toLocalDateTime()));
+            m.put("endsAt", en == null ? null : Times.iso(en.toLocalDateTime()));
+            m.put("status", rs.getString("status"));
+            m.put("roleCode", rs.getString("role_code"));
+            Map<String, Object> stats = new LinkedHashMap<>();
+            stats.put("total", jdbc.queryForObject("SELECT COUNT(*) FROM participant WHERE event_id=? AND deleted=0", Long.class, eventId));
+            stats.put("checkedIn", jdbc.queryForObject("SELECT COUNT(*) FROM participant WHERE event_id=? AND deleted=0 AND checked_in=1", Long.class, eventId));
+            m.put("stats", stats);
+            return m;
+        }, args);
+        return ResponseEntity.ok(ApiResponse.data(items));
+    }
+
+    @GetMapping("/events/{eventId}")
+    public ResponseEntity<Object> getEvent(@PathVariable String eventId) {
+        Authz.EventInfo e = authz.requireEventAccess(eventId);
+        return ResponseEntity.ok(ApiResponse.data(authz.eventView(e)));
+    }
+
+    @GetMapping("/events/{eventId}/members")
+    public ResponseEntity<Object> members(@PathVariable String eventId) {
+        authz.requireTenantAdmin(eventId);
+        List<Map<String, Object>> rows = jdbc.query("""
+            SELECT em.user_id, em.role_code, em.enabled, em.updated_at, u.display_name, u.username
+            FROM event_member em JOIN sys_user u ON u.id=em.user_id
+            WHERE em.event_id=? ORDER BY em.role_code, u.display_name
+            """, (rs, i) -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("userId", rs.getString("user_id"));
+                m.put("displayName", rs.getString("display_name"));
+                m.put("username", rs.getString("username"));
+                m.put("roleCode", rs.getString("role_code"));
+                m.put("enabled", rs.getInt("enabled") == 1);
+                Timestamp ts = rs.getTimestamp("updated_at");
+                m.put("grantedAt", ts == null ? null : Times.iso(ts.toLocalDateTime()));
+                return m;
+            }, eventId);
+        return ResponseEntity.ok(ApiResponse.data(rows));
+    }
+
+    public record MemberRequest(String userId, String roleCode) {}
+
+    @PostMapping("/events/{eventId}/members")
+    public ResponseEntity<Object> addMember(@PathVariable String eventId, @RequestBody MemberRequest req) {
+        Authz.EventInfo e = authz.requireTenantAdmin(eventId);
+        if (req.userId() == null || req.roleCode() == null) throw ApiException.badRequest("VALIDATION_ERROR", "userId 与 roleCode 必填");
+        if (!List.of("ENTRY_STAFF", "QUEUE_STAFF", "STAGE_STAFF").contains(req.roleCode())) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "角色不合法");
+        }
+        Integer cnt = jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE id=? AND tenant_id=? AND deleted=0", Integer.class, req.userId(), e.tenantId());
+        if (cnt == null || cnt == 0) throw ApiException.badRequest("VALIDATION_ERROR", "用户不属于该租户");
+        jdbc.update("""
+            INSERT INTO event_member(tenant_id,event_id,user_id,role_code,enabled,granted_by)
+            VALUES(?,?,?,?,1,?)
+            ON DUPLICATE KEY UPDATE enabled=1, granted_by=VALUES(granted_by)
+            """, e.tenantId(), eventId, req.userId(), req.roleCode(), SecurityUtils.current().id());
+        return ResponseEntity.ok(ApiResponse.data(Map.of("ok", true)));
+    }
+
+    @DeleteMapping("/events/{eventId}/members/{userId}/{roleCode}")
+    public ResponseEntity<Object> removeMember(@PathVariable String eventId, @PathVariable String userId, @PathVariable String roleCode) {
+        authz.requireTenantAdmin(eventId);
+        jdbc.update("UPDATE event_member SET enabled=0 WHERE event_id=? AND user_id=? AND role_code=?", eventId, userId, roleCode);
+        return ResponseEntity.ok(ApiResponse.data(Map.of("ok", true)));
+    }
+}

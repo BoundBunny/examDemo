@@ -1,0 +1,308 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import Icon from './Icon.vue';
+import { authState, logout, roleHome } from '../stores/auth';
+import { eventState, selectEvent, syncEventList } from '../stores/events';
+
+const props = withDefaults(defineProps<{ crumb?: string; activeKey?: string }>(), { crumb: '' });
+const route = useRoute();
+const router = useRouter();
+
+const drawerOpen = ref(false);
+const userMenu = ref(false);
+
+const selectedEventId = computed(() => {
+  const paramId = route.params.eventId as string | undefined;
+  return paramId || eventState.selectedId || '';
+});
+
+interface NavItem {
+  key: string;
+  label: string;
+  ic: string;
+  badge?: string;
+  badgeCls?: string;
+  to: () => string;
+}
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const navGroups = computed<NavGroup[]>(() => {
+  const id = selectedEventId.value;
+  const ev = (suffix: string) => (id ? `/events/${id}${suffix}` : '/events');
+  const sysRole = authState.user?.sysRole;
+  const groups: NavGroup[] = [];
+  if (sysRole === 'PLATFORM_ADMIN') {
+    groups.push({
+      label: '平台',
+      items: [{ key: 'tenants', label: '租户管理', ic: 'building', to: () => '/platform/tenants' }],
+    });
+    return groups;
+  }
+  groups.push({
+    label: '工作台',
+    items: [
+      { key: 'dashboard', label: '数据看板', ic: 'grid', to: () => '/dashboard' },
+      { key: 'events', label: '活动管理', ic: 'calendar', to: () => '/events' },
+      { key: 'participants', label: '参与者名录', ic: 'users', to: () => ev('/participants') },
+    ],
+  });
+  groups.push({
+    label: '现场执行',
+    items: [
+      { key: 'checkin', label: '签到台', ic: 'scan', to: () => ev('/checkin') },
+      { key: 'stage', label: '舞台控制', ic: 'mic', to: () => ev('/stage') },
+      { key: 'display', label: '现场大屏', ic: 'monitor', to: () => ev('/display') },
+    ],
+  });
+  groups.push({
+    label: '运营管理',
+    items: [
+      { key: 'approvals', label: '重扫审批', ic: 'shield', badge: '2', badgeCls: 'red', to: () => ev('/approvals') },
+      { key: 'qr-print', label: '二维码与补发', ic: 'qr', to: () => ev('/qr-print') },
+      { key: 'members', label: '成员与权限', ic: 'user', to: () => ev('/members') },
+      { key: 'audit', label: '审计日志', ic: 'history', to: () => ev('/audit') },
+    ],
+  });
+  return groups;
+});
+
+const active = computed(() => props.activeKey || (route.meta.navKey as string) || '');
+
+const userInitial = computed(() => authState.user?.displayName?.slice(0, 1) || '?');
+const roleLabel = computed(() => {
+  const map: Record<string, string> = {
+    PLATFORM_ADMIN: '平台管理员',
+    TENANT_ADMIN: '运营管理员',
+    ENTRY_STAFF: '签到工作人员',
+    STAGE_STAFF: '舞台工作人员',
+    DISPLAY: '大屏设备',
+  };
+  return map[authState.user?.sysRole || ''] || authState.user?.sysRole || '';
+});
+
+const crumbPath = computed(() => {
+  const parts = (props.crumb || '').split('/').map((s) => s.trim()).filter(Boolean);
+  return parts;
+});
+
+function currentEventName(): string {
+  return eventState.list.find((e) => e.id === selectedEventId.value)?.name || '未选择活动';
+}
+
+function onEventChange(e: Event) {
+  const v = (e.target as HTMLSelectElement).value || null;
+  selectEvent(v);
+  const cur = route.params.eventId ? `/${route.path.split('/')[2] || 'dashboard'}` : '';
+  // If we're on an event-scoped page, navigate to the new event's equivalent page.
+  if (route.params.eventId && v) {
+    const tail = route.path.replace(`/events/${route.params.eventId}`, '');
+    router.push(`/events/${v}${tail}${route.query && Object.keys(route.query).length ? '' : ''}`);
+  } else if (v) {
+    router.push(`/events/${v}`);
+  } else {
+    void cur;
+  }
+}
+
+async function doLogout() {
+  await logout();
+  router.replace('/login');
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    drawerOpen.value = false;
+    userMenu.value = false;
+  },
+);
+
+onMounted(() => {
+  syncEventList(authState.events);
+});
+</script>
+
+<template>
+  <div class="app">
+    <!-- backdrop for mobile drawer -->
+    <div v-if="drawerOpen" class="drawer-mask" @click="drawerOpen = false"></div>
+
+    <aside class="sidebar" :class="{ open: drawerOpen }">
+      <div class="brand">
+        <div class="brand-mark">礼</div>
+        <div class="brand-text"><strong>礼序</strong><span>LIXU · Ceremony OS</span></div>
+      </div>
+
+      <nav class="nav">
+        <template v-for="g in navGroups" :key="g.label">
+          <div class="nav-label">{{ g.label }}</div>
+          <router-link
+            v-for="it in g.items"
+            :key="it.key"
+            class="nav-item"
+            :class="{ active: active === it.key }"
+            :to="it.to()"
+          >
+            <Icon :name="it.ic" />
+            <span>{{ it.label }}</span>
+            <span v-if="it.badge" class="nav-badge" :class="it.badgeCls">{{ it.badge }}</span>
+          </router-link>
+        </template>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div v-if="authState.user?.sysRole !== 'PLATFORM_ADMIN'" class="event-select">
+          <label>当前活动</label>
+          <select :value="selectedEventId" @change="onEventChange">
+            <option v-if="!eventState.list.length" value="">暂无活动</option>
+            <option v-for="ev in eventState.list" :key="ev.id" :value="ev.id">{{ ev.name }}</option>
+          </select>
+        </div>
+        <div class="side-user">
+          <span class="avatar gold">{{ userInitial }}</span>
+          <div class="su-meta">
+            <b>{{ authState.user?.displayName || '未登录' }}</b>
+            <span>{{ roleLabel }}</span>
+          </div>
+          <button class="icon-btn bare" title="退出登录" @click="doLogout"><Icon name="logout" /></button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="crumbs">
+          <button class="icon-btn bare drawer-btn" @click="drawerOpen = true"><Icon name="menu" /></button>
+          <div class="path">
+            <span><Icon name="grid" /></span>
+            <template v-for="(p, i) in crumbPath" :key="i">
+              <span style="opacity: 0.5; margin: 0 2px">/</span>
+              <span :style="i === crumbPath.length - 1 ? 'color:var(--ink-2);font-weight:600' : ''">{{ p }}</span>
+            </template>
+          </div>
+        </div>
+        <div class="top-actions">
+          <div class="searchbox">
+            <Icon name="search" />
+            <input placeholder="搜索参与者、活动或编号…" aria-label="搜索" />
+            <kbd>⌘K</kbd>
+          </div>
+          <button class="icon-btn" title="帮助"><Icon name="help" /></button>
+          <button class="icon-btn" title="通知"><Icon name="bell" /><span class="dotred"></span></button>
+          <div class="user-chip" @click="userMenu = !userMenu">
+            <span class="avatar gold">{{ userInitial }}</span>
+            <div class="uc-meta">
+              <b>{{ authState.user?.displayName || '未登录' }}</b>
+              <span>{{ roleLabel }}</span>
+            </div>
+            <Icon name="down" />
+            <div v-if="userMenu" class="user-menu" @click.stop>
+              <router-link :to="roleHome(authState.user?.sysRole)" class="um-item"><Icon name="user" />个人工作台</router-link>
+              <button class="um-item danger" @click="doLogout"><Icon name="logout" />退出登录</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <slot />
+      </main>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.drawer-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 30, 45, 0.42);
+  z-index: 60;
+}
+.drawer-btn {
+  display: none;
+  margin-right: 8px;
+}
+.icon-btn.bare {
+  background: transparent;
+  border: none;
+}
+.event-select {
+  padding: 10px 12px 6px;
+}
+.event-select label {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.5);
+  margin-bottom: 5px;
+}
+.event-select select {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  outline: none;
+}
+.event-select select option {
+  color: #1b2c3f;
+}
+.user-chip {
+  position: relative;
+  cursor: pointer;
+}
+.user-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--sh);
+  min-width: 176px;
+  padding: 6px;
+  z-index: 80;
+}
+.um-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.um-item:hover {
+  background: var(--bg-2);
+}
+.um-item.danger {
+  color: var(--red);
+}
+@media (max-width: 760px) {
+  .drawer-btn {
+    display: inline-flex;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: var(--sh-lg);
+  }
+  .sidebar {
+    transform: translateX(-102%);
+    transition: transform 0.24s ease;
+  }
+  .event-select select {
+    font-size: 13px;
+  }
+}
+</style>

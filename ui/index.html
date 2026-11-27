@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>礼序 LIXU · 毕业典礼签到与舞台管理系统</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  body{background:var(--bg)}
+  .wrap{max-width:1360px;margin:0 auto;padding:0 40px}
+  .masthead{padding:54px 0 26px}
+  .brandline{display:flex;align-items:center;gap:14px}
+  .brandmark{width:52px;height:52px;border-radius:14px;background:linear-gradient(150deg,#B79457,#8E6A34);display:grid;place-items:center;color:#fff;font-family:var(--serif);font-size:26px;box-shadow:0 10px 24px rgba(142,106,52,.3)}
+  .masthead h1{font-family:var(--serif);font-size:46px;font-weight:700;letter-spacing:2px;margin:26px 0 10px}
+  .masthead p{color:var(--muted);font-size:15px;max-width:640px;line-height:1.8}
+  .meta-strip{display:flex;gap:26px;margin-top:22px;flex-wrap:wrap}
+  .meta-strip div{font-size:13px;color:var(--ink-2)}
+  .meta-strip b{font-family:var(--serif);font-size:22px;display:block;color:var(--navy)}
+  .group-h{display:flex;align-items:center;gap:12px;margin:44px 0 18px}
+  .group-h .gn{font-family:var(--serif);font-size:22px;font-weight:600}
+  .group-h .gd{font-size:12px;color:var(--muted)}
+  .group-h .ln{flex:1;height:1px;background:var(--line)}
+  .gal{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+  .pcard{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;transition:.25s;text-decoration:none;color:inherit}
+  .pcard:hover{transform:translateY(-4px);box-shadow:0 20px 44px rgba(30,40,60,.14);border-color:var(--gold-soft)}
+  .pthumb{height:210px;overflow:hidden;position:relative;background:#EFE9DD;border-bottom:1px solid var(--line)}
+  .pthumb iframe{width:1440px;height:900px;border:0;transform:scale(.245);transform-origin:top left;pointer-events:none}
+  .pthumb .vig{position:absolute;inset:0;box-shadow:inset 0 -40px 40px -20px rgba(20,30,45,.18)}
+  .pbody{padding:16px 18px 18px;display:flex;flex-direction:column;gap:6px;flex:1}
+  .pbody .pt{font-family:var(--serif);font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
+  .pbody .pd{font-size:12.5px;color:var(--muted);line-height:1.6}
+  .pbody .pfoot{margin-top:auto;padding-top:12px;display:flex;align-items:center;gap:8px}
+  .pnum{font-family:var(--serif);font-size:12px;color:var(--gold-ink);letter-spacing:1px}
+  .tag{font-size:11px;padding:2px 8px;border-radius:20px;background:var(--bg);color:var(--ink-2);border:1px solid var(--line)}
+  .tag.dark{background:var(--navy);color:#F3E6CC;border:0}
+  .tag.mob{background:var(--green-soft);color:#3C6A4B;border:0}
+  footer{padding:60px 0 50px;text-align:center;color:var(--muted);font-size:12px}
+  @media(max-width:1080px){.gal{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div class="brandline"><div class="brandmark">礼</div><div><div style="font-family:var(--serif);font-size:20px;font-weight:600;letter-spacing:8px">礼序 LIXU</div><div style="font-size:11px;letter-spacing:3px;color:var(--muted)">CEREMONY OS · 让每场典礼井然有序</div></div></div>
+    <h1>毕业典礼 · 签到与舞台管理系统</h1>
+    <p>面向多租户的一体化典礼运营平台 —— 名册建档、二维码签到、舞台叫号、实时大屏与审计追溯。以下为全部功能页面的高保真 UI 原型，统一采用象牙暖底、藏青与香槟金的礼序视觉。</p>
+    <div class="meta-strip">
+      <div><b>14</b>功能页面</div>
+      <div><b>4</b>现场终端</div>
+      <div><b>5</b>角色权限</div>
+      <div><b>100%</b>静态可运行</div>
+    </div>
+  </header>
+
+  <div class="group-h"><div class="gn">工作台</div><div class="gd">运营总览与名册</div><div class="ln"></div></div>
+  <div class="gal">
+    <a class="pcard" href="dashboard.html"><div class="pthumb"><iframe src="dashboard.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">运营看板<span class="pnum">01</span></div><div class="pd">六项核心指标、签到趋势、舞台状态分布与候场队列一览。</div><div class="pfoot"><span class="tag">数据看板</span></div></div></a>
+    <a class="pcard" href="events.html"><div class="pthumb"><iframe src="events.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">活动管理<span class="pnum">02</span></div><div class="pd">典礼活动列表、封面卡片、进度与状态，一屏掌控多场活动。</div><div class="pfoot"><span class="tag">活动</span></div></div></a>
+    <a class="pcard" href="participants.html"><div class="pthumb"><iframe src="participants.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">参与者名录<span class="pnum">03</span></div><div class="pd">名册导入预校验、批量建档、签到与舞台阶段追踪。</div><div class="pfoot"><span class="tag">名册</span></div></div></a>
+  </div>
+
+  <div class="group-h"><div class="gn">现场执行</div><div class="gd">签到 · 舞台 · 大屏</div><div class="ln"></div></div>
+  <div class="gal">
+    <a class="pcard" href="checkin.html"><div class="pthumb"><iframe src="checkin.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">PC 签到台<span class="pnum">04</span></div><div class="pd">扫码/手输双通道核对、冲突码处理与最近签到流水。</div><div class="pfoot"><span class="tag">PC</span><span class="tag">签到</span></div></div></a>
+    <a class="pcard" href="entry.html"><div class="pthumb"><iframe src="entry.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">手机 H5 签到<span class="pnum">05</span></div><div class="pd">扫码 → 身份核对 → 签到成功的三屏移动端流程。</div><div class="pfoot"><span class="tag mob">移动端</span></div></div></a>
+    <a class="pcard" href="stage.html"><div class="pthumb"><iframe src="stage.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">舞台控制台<span class="pnum">06</span></div><div class="pd">当前登台、呼叫下一位、候场队列与轮次节奏控制。</div><div class="pfoot"><span class="tag">舞台</span></div></div></a>
+    <a class="pcard" href="stage-entry.html"><div class="pthumb"><iframe src="stage-entry.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">手机舞台入队<span class="pnum">06+</span></div><div class="pd">扫描同一二维码：已签到校验、防重复入队、入队成功与异常拦截。</div><div class="pfoot"><span class="tag mob">移动端</span><span class="tag">入队</span></div></div></a>
+    <a class="pcard" href="display.html"><div class="pthumb"><iframe src="display.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">现场大屏<span class="pnum">07</span></div><div class="pd">深色礼序大屏，展示当前授位姓名与候场队列，含实时时钟。</div><div class="pfoot"><span class="tag dark">大屏</span></div></div></a>
+  </div>
+
+  <div class="group-h"><div class="gn">运营管理</div><div class="gd">审批 · 出码 · 权限 · 审计</div><div class="ln"></div></div>
+  <div class="gal">
+    <a class="pcard" href="approvals.html"><div class="pthumb"><iframe src="approvals.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">重扫审批<span class="pnum">08</span></div><div class="pd">一次性重扫许可的申请、倒计时与状态流转。</div><div class="pfoot"><span class="tag">审批</span></div></div></a>
+    <a class="pcard" href="qr-print.html"><div class="pthumb"><iframe src="qr-print.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">二维码与补发<span class="pnum">09</span></div><div class="pd">按分区批量导出打印码，支持原码重印与显式补发。</div><div class="pfoot"><span class="tag">打印</span></div></div></a>
+    <a class="pcard" href="members.html"><div class="pthumb"><iframe src="members.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">成员与权限<span class="pnum">10</span></div><div class="pd">角色授权与能力矩阵，精细到活动级权限边界。</div><div class="pfoot"><span class="tag">权限</span></div></div></a>
+    <a class="pcard" href="audit.html"><div class="pthumb"><iframe src="audit.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">审计日志<span class="pnum">11</span></div><div class="pd">逐条操作可追溯，含冲突拒绝、重扫、登台与设备记录。</div><div class="pfoot"><span class="tag">审计</span></div></div></a>
+  </div>
+
+  <div class="group-h"><div class="gn">平台</div><div class="gd">多租户治理</div><div class="ln"></div></div>
+  <div class="gal">
+    <a class="pcard" href="tenants.html"><div class="pthumb"><iframe src="tenants.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">租户管理<span class="pnum">12</span></div><div class="pd">租户生命周期、配额告警、方案分布与平台级审计。</div><div class="pfoot"><span class="tag">平台</span></div></div></a>
+    <a class="pcard" href="login.html"><div class="pthumb"><iframe src="login.html" loading="lazy" scrolling="no"></iframe><div class="vig"></div></div><div class="pbody"><div class="pt">登录与角色<span class="pnum">13</span></div><div class="pd">三角色切换的统一登录入口，含 SSO 与协议声明。</div><div class="pfoot"><span class="tag">入口</span></div></div></a>
+  </div>
+
+  <footer>礼序 LIXU · 毕业典礼签到与舞台管理系统　|　静态 UI 原型 · 无需构建　|　象牙 · 藏青 · 香槟金</footer>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,323 @@
+package com.lixu.ceremony.stage;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lixu.ceremony.auth.CurrentUser;
+import com.lixu.ceremony.auth.SecurityUtils;
+import com.lixu.ceremony.common.ApiException;
+import com.lixu.ceremony.common.AuditService;
+import com.lixu.ceremony.common.CommandService;
+import com.lixu.ceremony.common.Crypto;
+import com.lixu.ceremony.common.Times;
+import com.lixu.ceremony.event.Authz;
+import com.lixu.ceremony.participant.ParticipantService;
+import com.lixu.ceremony.participant.QrService;
+import com.lixu.ceremony.realtime.OutboxService;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class StageService {
+    private final JdbcTemplate jdbc;
+    private final QrService qr;
+    private final ParticipantService participants;
+    private final CommandService commands;
+    private final AuditService audit;
+    private final OutboxService outbox;
+    private final ObjectMapper mapper;
+
+    public StageService(JdbcTemplate jdbc, QrService qr, ParticipantService participants,
+                        CommandService commands, AuditService audit, OutboxService outbox, ObjectMapper mapper) {
+        this.jdbc = jdbc; this.qr = qr; this.participants = participants;
+        this.commands = commands; this.audit = audit; this.outbox = outbox; this.mapper = mapper;
+    }
+
+    public CommandService.Outcome enqueue(Authz.EventInfo event, String idempotencyKey, String token, String code) {
+        String ref = token != null && !token.isBlank() ? token : (code == null ? "" : code);
+        return commands.execute(event, "STAGE_ENQUEUE", idempotencyKey, Map.of("ref", ref),
+            cmd -> {
+                CurrentUser actor = SecurityUtils.current();
+                Map<String, Object> resolved = qr.resolve(event, ref);
+                String participantId = String.valueOf(resolved.get("participantId"));
+                Map<String, Object> p = participants.load(event, participantId);
+                if (((Number) p.get("checked_in")).intValue() != 1) {
+                    throw ApiException.conflict("NOT_CHECKED_IN", "该参与者尚未签到，不能加入舞台队列");
+                }
+                List<Map<String, Object>> open = jdbc.queryForList("""
+                    SELECT id,status FROM stage_queue
+                    WHERE tenant_id=? AND event_id=? AND participant_id=? AND released_by_request_id IS NULL AND deleted=0
+                    """, event.tenantId(), event.id(), participantId);
+                if (!open.isEmpty()) {
+                    String st = String.valueOf(open.get(0).get("status"));
+                    switch (st) {
+                        case "WAITING" -> throw ApiException.conflict("ALREADY_QUEUED", "该参与者已在等候队列中");
+                        case "ON_STAGE" -> throw ApiException.conflict("ALREADY_ON_STAGE", "该参与者正在台上");
+                        case "DONE" -> throw ApiException.conflict("ALREADY_DONE", "该参与者已完成上台");
+                        default -> throw ApiException.conflict("ALREADY_QUEUED", "该参与者已有未释放的队列记录，需管理员审批重扫");
+                    }
+                }
+                List<Map<String, Object>> ci = jdbc.queryForList("""
+                    SELECT id,checkin_round FROM checkin_record
+                    WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='VALID'
+                    """, event.tenantId(), event.id(), participantId);
+                if (ci.isEmpty()) throw ApiException.conflict("NOT_CHECKED_IN", "找不到有效的签到记录");
+                String checkinId = String.valueOf(ci.get(0).get("id"));
+                int checkinRound = ((Number) ci.get(0).get("checkin_round")).intValue();
+                int stageRound = ((Number) p.get("stage_round")).intValue();
+                Integer max = jdbc.queryForObject(
+                    "SELECT COALESCE(MAX(queue_position),0) FROM stage_queue WHERE event_id=? AND status='WAITING'",
+                    Integer.class, event.id());
+                long position = (max == null ? 0 : max) + 1;
+                Timestamp now = Timestamp.valueOf(Times.now());
+                String queueId = Crypto.uuid7();
+                jdbc.update("""
+                    INSERT INTO stage_queue(id,tenant_id,event_id,participant_id,checkin_record_id,checkin_round,
+                      stage_round,status,queue_position,queued_at,enqueued_by,command_id)
+                    VALUES(?,?,?,?,?,?,?, 'WAITING', ?,?,?,?)
+                    """, queueId, event.tenantId(), event.id(), participantId, checkinId, checkinRound, stageRound,
+                    position, now, actor.id(), cmd.id());
+                jdbc.update("UPDATE participant SET stage_status='WAITING', version=version+1 WHERE id=?", participantId);
+                bumpVersions(event.id(), true, false, now);
+                audit.success(event, "STAGE_ENQUEUE", "PARTICIPANT", participantId, participantId, "OK",
+                    Map.of("queuePosition", position));
+                outbox.append(event, cmd.id(), "STAGE_QUEUE", queueId, position, "event.stage.changed",
+                    "event.stage.changed", Map.of("participantId", participantId, "name", p.get("name")));
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("queueItemId", queueId);
+                out.put("position", position);
+                out.put("queuePosition", position);
+                out.put("participant", participants.get(event, participantId));
+                return out;
+            });
+    }
+
+    public CommandService.Outcome callNext(Authz.EventInfo event, String idempotencyKey) {
+        return commands.execute(event, "STAGE_CALL_NEXT", idempotencyKey, Map.of("op", "callNext"),
+            cmd -> {
+                CurrentUser actor = SecurityUtils.current();
+                Integer onStage = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM stage_queue WHERE tenant_id=? AND event_id=? AND status='ON_STAGE'",
+                    Integer.class, event.tenantId(), event.id());
+                if (onStage != null && onStage > 0) {
+                    throw ApiException.conflict("NEED_COMPLETE", "当前有人正在台上，请先确认完成上台");
+                }
+                List<Map<String, Object>> next = jdbc.queryForList("""
+                    SELECT id,participant_id FROM stage_queue
+                    WHERE tenant_id=? AND event_id=? AND status='WAITING' AND deleted=0
+                    ORDER BY queue_position ASC, id ASC LIMIT 1 FOR UPDATE
+                    """, event.tenantId(), event.id());
+                if (next.isEmpty()) throw ApiException.conflict("EMPTY_QUEUE", "等候队列为空");
+                String queueId = String.valueOf(next.get(0).get("id"));
+                String participantId = String.valueOf(next.get(0).get("participant_id"));
+                Timestamp now = Timestamp.valueOf(Times.now());
+                jdbc.update("""
+                    UPDATE stage_queue SET status='ON_STAGE', queue_position=NULL, called_at=?, called_by=?,
+                      version=version+1 WHERE id=?
+                    """, now, actor.id(), queueId);
+                jdbc.update("UPDATE participant SET stage_status='ON_STAGE', version=version+1 WHERE id=?", participantId);
+                bumpVersions(event.id(), true, true, now);
+                audit.success(event, "STAGE_CALL_NEXT", "PARTICIPANT", participantId, participantId, "OK", Map.of());
+                outbox.append(event, cmd.id(), "STAGE_QUEUE", queueId, null, "event.stage.changed",
+                    "event.stage.changed", Map.of("participantId", participantId, "action", "CALL_NEXT"));
+                return snapshotInternal(event);
+            });
+    }
+
+    public CommandService.Outcome complete(Authz.EventInfo event, String idempotencyKey, String queueItemId) {
+        return commands.execute(event, "STAGE_COMPLETE", idempotencyKey, Map.of("queueItemId", queueItemId),
+            cmd -> {
+                CurrentUser actor = SecurityUtils.current();
+                List<Map<String, Object>> rows = jdbc.queryForList("""
+                    SELECT id,participant_id FROM stage_queue
+                    WHERE tenant_id=? AND event_id=? AND id=? AND status='ON_STAGE'
+                    """, event.tenantId(), event.id(), queueItemId);
+                if (rows.isEmpty()) throw ApiException.conflict("NOT_ON_STAGE", "该参与者当前不在台上");
+                String participantId = String.valueOf(rows.get(0).get("participant_id"));
+                Timestamp now = Timestamp.valueOf(Times.now());
+                jdbc.update("""
+                    UPDATE stage_queue SET status='DONE', done_at=?, completed_by=?, version=version+1 WHERE id=?
+                    """, now, actor.id(), queueItemId);
+                jdbc.update("UPDATE participant SET stage_status='DONE', version=version+1 WHERE id=?", participantId);
+                bumpVersions(event.id(), true, true, now);
+                audit.success(event, "STAGE_COMPLETE", "PARTICIPANT", participantId, participantId, "OK", Map.of());
+                outbox.append(event, cmd.id(), "STAGE_QUEUE", queueItemId, null, "event.stage.changed",
+                    "event.stage.changed", Map.of("participantId", participantId, "action", "COMPLETE"));
+                return snapshotInternal(event);
+            });
+    }
+
+    public CommandService.Outcome dequeue(Authz.EventInfo event, String idempotencyKey, String queueItemId) {
+        return commands.execute(event, "STAGE_DEQUEUE", idempotencyKey, Map.of("queueItemId", queueItemId),
+            cmd -> {
+                int changed = jdbc.update("""
+                    UPDATE stage_queue SET status='CANCELLED', queue_position=NULL, cancelled_at=?, version=version+1
+                    WHERE tenant_id=? AND event_id=? AND id=? AND status='WAITING'
+                    """, Timestamp.valueOf(Times.now()), event.tenantId(), event.id(), queueItemId);
+                if (changed == 0) throw ApiException.conflict("NOT_WAITING", "只能移出等候中的参与者");
+                bumpVersions(event.id(), true, false, Timestamp.valueOf(Times.now()));
+                return snapshotInternal(event);
+            });
+    }
+
+    public CommandService.Outcome skip(Authz.EventInfo event, String idempotencyKey, String queueItemId) {
+        return commands.execute(event, "STAGE_SKIP", idempotencyKey, Map.of("queueItemId", queueItemId),
+            cmd -> {
+                CurrentUser actor = SecurityUtils.current();
+                Timestamp now = Timestamp.valueOf(Times.now());
+                List<Map<String, Object>> rows = jdbc.queryForList("""
+                    SELECT id,participant_id FROM stage_queue
+                    WHERE tenant_id=? AND event_id=? AND id=? AND status='WAITING'
+                    """, event.tenantId(), event.id(), queueItemId);
+                if (rows.isEmpty()) throw ApiException.conflict("NOT_WAITING", "只能跳过等候中的参与者");
+                String participantId = String.valueOf(rows.get(0).get("participant_id"));
+                jdbc.update("""
+                    UPDATE stage_queue SET status='SKIPPED', queue_position=NULL, skipped_at=?, skipped_by=?,
+                      version=version+1 WHERE id=?
+                    """, now, actor.id(), queueItemId);
+                jdbc.update("UPDATE participant SET stage_status='SKIPPED', version=version+1 WHERE tenant_id=? AND event_id=? AND id=?",
+                    event.tenantId(), event.id(), participantId);
+                bumpVersions(event.id(), true, false, now);
+                return snapshotInternal(event);
+            });
+    }
+
+    public CommandService.Outcome resume(Authz.EventInfo event, String idempotencyKey, String queueItemId) {
+        return commands.execute(event, "STAGE_RESUME", idempotencyKey, Map.of("queueItemId", queueItemId),
+            cmd -> {
+                CurrentUser actor = SecurityUtils.current();
+                Timestamp now = Timestamp.valueOf(Times.now());
+                List<Map<String, Object>> rows = jdbc.queryForList("""
+                    SELECT id,participant_id FROM stage_queue
+                    WHERE tenant_id=? AND event_id=? AND id=? AND status='SKIPPED'
+                    """, event.tenantId(), event.id(), queueItemId);
+                if (rows.isEmpty()) throw ApiException.conflict("NOT_SKIPPED", "只能恢复已跳过的参与者");
+                String participantId = String.valueOf(rows.get(0).get("participant_id"));
+                Integer max = jdbc.queryForObject(
+                    "SELECT COALESCE(MAX(queue_position),0) FROM stage_queue WHERE event_id=? AND status='WAITING'",
+                    Integer.class, event.id());
+                long position = (max == null ? 0 : max) + 1;
+                jdbc.update("""
+                    UPDATE stage_queue SET status='WAITING', queue_position=?, resumed_at=?, version=version+1
+                    WHERE id=?
+                    """, position, now, queueItemId);
+                jdbc.update("UPDATE participant SET stage_status='WAITING', version=version+1 WHERE tenant_id=? AND event_id=? AND id=?",
+                    event.tenantId(), event.id(), participantId);
+                bumpVersions(event.id(), true, false, now);
+                return snapshotInternal(event);
+            });
+    }
+
+    private void bumpVersions(String eventId, boolean queue, boolean stage, Timestamp now) {
+        jdbc.update("""
+            UPDATE event SET queue_version=queue_version+?, stage_version=stage_version+?, state_version=state_version+1,
+              updated_at=? WHERE id=?
+            """, queue ? 1 : 0, stage ? 1 : 0, now, eventId);
+    }
+
+    public Map<String, Object> snapshot(Authz.EventInfo event) {
+        return snapshotInternal(event);
+    }
+
+    private Map<String, Object> snapshotInternal(Authz.EventInfo event) {
+        Map<String, Object> ev = jdbc.queryForMap(
+            "SELECT state_version,queue_version,stage_version,settings FROM event WHERE id=?", event.id());
+        int previewLimit = previewLimit(String.valueOf(ev.get("settings")));
+
+        Map<String, Object> current = null;
+        List<Map<String, Object>> cur = jdbc.queryForList("""
+            SELECT q.id AS queue_item_id,q.participant_id,q.stage_round,p.name,p.code,p.college,p.program,p.photo_asset_key
+            FROM stage_queue q JOIN participant p
+              ON p.tenant_id=q.tenant_id AND p.event_id=q.event_id AND p.id=q.participant_id
+            WHERE q.tenant_id=? AND q.event_id=? AND q.status='ON_STAGE'
+            """, event.tenantId(), event.id());
+        if (!cur.isEmpty()) current = currentView(cur.get(0));
+
+        List<Map<String, Object>> preview = new ArrayList<>();
+        List<Map<String, Object>> waiting = jdbc.queryForList("""
+            SELECT q.id AS queue_item_id,q.participant_id,q.queue_position,q.queued_at,
+                   p.name,p.code,p.college,p.program
+            FROM stage_queue q JOIN participant p
+              ON p.tenant_id=q.tenant_id AND p.event_id=q.event_id AND p.id=q.participant_id
+            WHERE q.tenant_id=? AND q.event_id=? AND q.status='WAITING' AND q.deleted=0
+            ORDER BY q.queue_position ASC, q.id ASC LIMIT ?
+            """, event.tenantId(), event.id(), previewLimit);
+        int idx = 1;
+        Timestamp nowTs = Timestamp.valueOf(Times.now());
+        for (Map<String, Object> r : waiting) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("queueItemId", r.get("queue_item_id"));
+            item.put("participantId", r.get("participant_id"));
+            item.put("position", idx++);
+            item.put("status", "WAITING");
+            item.put("name", r.get("name"));
+            item.put("code", r.get("code"));
+            item.put("college", r.get("college"));
+            item.put("program", r.get("program"));
+            Timestamp queuedAt = toTs(r.get("queued_at"));
+            item.put("joinedAt", queuedAt == null ? null : Times.iso(queuedAt.toLocalDateTime()));
+            item.put("waitedSeconds", queuedAt == null ? 0 : Math.max(0, (nowTs.getTime() - queuedAt.getTime()) / 1000));
+            preview.add(item);
+        }
+
+        Map<String, Object> counts = jdbc.queryForMap("""
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(checked_in=1),0) AS checked_in,
+                   COALESCE(SUM(stage_status='WAITING'),0) AS waiting,
+                   COALESCE(SUM(stage_status='ON_STAGE'),0) AS on_stage,
+                   COALESCE(SUM(stage_status='DONE'),0) AS done
+            FROM participant WHERE tenant_id=? AND event_id=? AND deleted=0
+            """, event.tenantId(), event.id());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("tenantId", event.tenantId());
+        out.put("eventId", event.id());
+        out.put("stateVersion", ((Number) ev.get("state_version")).longValue());
+        out.put("queueVersion", ((Number) ev.get("queue_version")).longValue());
+        out.put("stageVersion", ((Number) ev.get("stage_version")).longValue());
+        out.put("generatedAt", Times.iso(Times.now()));
+        out.put("current", current);
+        out.put("preview", preview);
+        out.put("waitingTotal", ((Number) counts.get("waiting")).intValue());
+        out.put("completedTotal", ((Number) counts.get("done")).intValue());
+        out.put("participantTotal", ((Number) counts.get("total")).intValue());
+        out.put("checkedInTotal", ((Number) counts.get("checked_in")).intValue());
+        return out;
+    }
+
+    private Map<String, Object> currentView(Map<String, Object> r) {
+        Map<String, Object> current = new LinkedHashMap<>();
+        current.put("queueItemId", r.get("queue_item_id"));
+        current.put("participantId", r.get("participant_id"));
+        current.put("stageRound", r.get("stage_round"));
+        current.put("name", r.get("name"));
+        current.put("code", r.get("code"));
+        current.put("college", r.get("college"));
+        current.put("program", r.get("program"));
+        Object photo = r.get("photo_asset_key");
+        current.put("photoUrl", photo == null ? null : "/api/files/" + photo);
+        return current;
+    }
+
+    private static Timestamp toTs(Object value) {
+        if (value instanceof Timestamp t) return t;
+        if (value instanceof LocalDateTime l) return Timestamp.from(l.toInstant(ZoneOffset.UTC));
+        return null;
+    }
+
+    private int previewLimit(String settingsJson) {
+        try {
+            Map<?, ?> s = mapper.readValue(settingsJson, Map.class);
+            Object v = s.get("displayPreviewLimit");
+            return v == null ? 5 : Math.max(0, Math.min(10, ((Number) v).intValue()));
+        } catch (Exception e) {
+            return 5;
+        }
+    }
+}

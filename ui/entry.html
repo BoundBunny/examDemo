@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机扫码签到 · 礼序 LIXU</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  .flow-wrap{display:flex;gap:34px;justify-content:center;align-items:flex-start;flex-wrap:wrap;padding:32px 16px 48px}
+  .flow-col{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .flow-cap{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--ink-2);font-weight:600}
+  .flow-cap .n{width:24px;height:24px;border-radius:50%;background:var(--navy);color:#F1E8D6;display:grid;place-items:center;font-size:12px;font-family:var(--serif)}
+  .flow-col .phone{transform:scale(.92);transform-origin:top center;margin-bottom:-40px}
+</style>
+</head>
+<body>
+<div class="flow-wrap">
+  <!-- 1 scan -->
+  <div class="flow-col">
+    <div class="flow-cap"><span class="n">一</span>扫码 / 手动输入</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="phone-screen">
+        <div class="entry-head">
+          <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background:rgba(111,207,151,.16);color:#8FE3AF"><span class="dot"></span>已连接</span></div>
+          <h3>毕业典礼签到</h3>
+          <p>展望未来学院 · 2024 届 · 启航大礼堂</p>
+          <div class="eh-mini"><span class="pill">ENTRY 签到点 #1</span><span class="pill">张明远 · 工作人员</span></div>
+        </div>
+        <div class="entry-body">
+          <div class="scan-box">
+            <div class="scan-frame">
+              <div class="corners"><span></span><span></span><span></span><span></span></div>
+              <div class="scan-line"></div>
+              <svg class="qrghost" viewBox="0 0 100 100" fill="none" stroke="#DCC188" stroke-width="3"><rect x="14" y="14" width="20" height="20" rx="3"/><rect x="66" y="14" width="20" height="20" rx="3"/><rect x="14" y="66" width="20" height="20" rx="3"/><path d="M60 60h8v8M80 60v20H60M60 80h.01M70 70h.01"/></svg>
+            </div>
+            <div class="scan-hint">将毕业生的<b>二维码</b>对准取景框</div>
+          </div>
+          <div class="entry-actions">
+            <button class="btn ghost"><i data-ic="edit"></i>手动输入编号</button>
+            <button class="btn ghost"><i data-ic="history"></i>我的签到</button>
+          </div>
+          <div class="entry-card">
+            <div class="between"><b style="font-size:13.5px">最近签到</b><span class="fs12 muted">今日 42 人</span></div>
+            <div class="feed" style="margin-top:6px">
+              <div class="feed-item"><span class="avatar green" style="--av:30px">陈</span><div class="f-body"><b>陈可欣</b><p>09:41 · 签到成功</p></div><span class="pill green" style="font-size:10px">成功</span></div>
+              <div class="feed-item"><span class="avatar blue" style="--av:30px">李</span><div class="f-body"><b>李思远</b><p>09:40 · 签到成功</p></div><span class="pill green" style="font-size:10px">成功</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="entry-foot"><button class="big-btn gold block"><i data-ic="scan" class="ic" style="width:20px;height:20px"></i>开始扫码</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 verify -->
+  <div class="flow-col">
+    <div class="flow-cap"><span class="n">二</span>身份核对</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="phone-screen">
+        <div class="entry-head" style="padding-bottom:16px">
+          <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background:rgba(228,203,147,.18);color:#EAD6A9">核对中</span></div>
+          <h3>确认签到信息</h3>
+          <p>请核对毕业生身份无误后确认</p>
+        </div>
+        <div class="entry-body">
+          <div class="entry-card">
+            <div class="verify-head"><span class="avatar gold ring">张</span><div><b>张明远</b><span>计算机学院 · 硕士研究生</span></div></div>
+            <div class="verify-grid">
+              <div class="vg"><label>公开编号</label><b>A-014</b></div>
+              <div class="vg"><label>座位号</label><b>A-01-14</b></div>
+              <div class="vg"><label>签到轮次</label><b>第 1 轮</b></div>
+              <div class="vg"><label>当前状态</label><b style="color:#9A6B22">未签到</b></div>
+            </div>
+          </div>
+          <div class="entry-card" style="background:#F7EDD9;border-color:#EEDFC8;display:flex;gap:10px;align-items:flex-start">
+            <i data-ic="warn" class="ic" style="color:#9A6B22;width:18px;height:18px;flex:0 0 18px;margin-top:1px"></i>
+            <div class="fs12" style="color:#7A5A22;line-height:1.6">确认后该毕业生将标记为「已签到」。此操作会写入审计日志，且同一二维码不可重复签到。</div>
+          </div>
+        </div>
+        <div class="entry-foot">
+          <button class="big-btn" style="flex:0 0 96px;background:#fff;border:1px solid var(--line);color:var(--ink-2)">取消</button>
+          <button class="big-btn gold"><i data-ic="checkCircle" class="ic" style="width:20px;height:20px"></i>确认签到</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 result -->
+  <div class="flow-col">
+    <div class="flow-cap"><span class="n">三</span>签到结果</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="phone-screen">
+        <div class="entry-body" style="padding-top:56px;background:linear-gradient(180deg,#EEF4EE,#F4EFE6 40%)">
+          <div class="result-hero ok">
+            <div class="rh-ico"><i data-ic="check" class="ic"></i></div>
+            <h3>签到成功</h3>
+            <p>欢迎你，张明远 · 计算机学院</p>
+          </div>
+          <div class="entry-card">
+            <div class="verify-head"><span class="avatar gold">张</span><div><b>张明远</b><span>硕士研究生 · 公开编号 A-014</span></div></div>
+            <div class="kv" style="margin-top:12px"><span class="k">签到时间</span><span class="v">2024-06-28 09:42:16</span></div>
+            <div class="kv"><span class="k">座位号</span><span class="v">A-01-14</span></div>
+            <div class="kv"><span class="k">签到点</span><span class="v">ENTRY #1 · 启航厅东门</span></div>
+          </div>
+          <div class="entry-card" style="background:#F7EDD9;border-color:#EEDFC8;display:flex;gap:10px;align-items:flex-start">
+            <i data-ic="info" class="ic" style="color:#9A6B22;width:18px;height:18px;flex:0 0 18px;margin-top:1px"></i>
+            <div class="fs12" style="color:#7A5A22;line-height:1.6">请前往 <b>A 区候场席</b> 就座，舞台叫号时按工作人员引导依次登台。</div>
+          </div>
+        </div>
+        <div class="entry-foot">
+          <button class="big-btn primary block"><i data-ic="scan" class="ic" style="width:19px;height:19px"></i>继续下一位签到</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="flow-wrap" style="padding-top:4px">
+  <!-- 4 manual input -->
+  <div class="flow-col">
+    <div class="flow-cap"><span class="n">四</span>手动输入编号</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="phone-screen">
+        <div class="entry-head" style="padding-bottom:18px">
+          <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background:rgba(111,207,151,.16);color:#8FE3AF"><span class="dot"></span>已连接</span></div>
+          <h3>手动输入编号</h3>
+          <p>二维码模糊时，可输入参与者公开编号</p>
+        </div>
+        <div class="entry-body">
+          <div class="entry-card">
+            <div class="field"><label>参与者编号</label><input class="input mono" placeholder="如 G2024-0003" value="G2024-0003"></div>
+            <div class="fs12 muted mt8" style="line-height:1.7">系统将按编号检索参与者资料，核对无误后确认签到。</div>
+            <button class="btn gold block mt16"><i data-ic="search"></i>查询参与者</button>
+          </div>
+          <div class="entry-card" style="background:#FBF7EF">
+            <div class="between"><b class="fs13">最近使用</b><span class="fs12 muted">编号</span></div>
+            <div class="feed" style="margin-top:8px">
+              <div class="feed-item"><span class="avatar plum" style="--av:30px">王</span><div class="f-body"><b>王雅琴</b><p>C-008 · 外国语学院</p></div><span class="pill gray" style="font-size:10px">已签到</span></div>
+              <div class="feed-item"><span class="avatar green" style="--av:30px">陈</span><div class="f-body"><b>陈可欣</b><p>A-077 · 设计学院</p></div><span class="pill green" style="font-size:10px">已签到</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="entry-foot">
+          <button class="big-btn" style="flex:0 0 96px;background:#fff;border:1px solid var(--line);color:var(--ink-2)">取消</button>
+          <button class="big-btn gold"><i data-ic="checkCircle" class="ic"></i>确认签到</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5 duplicate -->
+  <div class="flow-col">
+    <div class="flow-cap"><span class="n">五</span>重复签到拦截</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="phone-screen">
+        <div class="entry-body" style="padding-top:56px;background:linear-gradient(180deg,#F6EADF,#F4EFE6 40%)">
+          <div class="result-hero dup">
+            <div class="rh-ico"><i data-ic="warn" class="ic"></i></div>
+            <h3>该参与者已签到</h3>
+            <p>同一二维码不可重复签到</p>
+          </div>
+          <div class="entry-card">
+            <div class="verify-head"><span class="avatar rose">王</span><div><b>王雅琴</b><span>C-008 · 外国语学院</span></div></div>
+            <div class="kv" style="margin-top:12px"><span class="k">首次签到</span><span class="v">09:40:12</span></div>
+            <div class="kv"><span class="k">操作人员</span><span class="v">李明 · ENTRY #1</span></div>
+            <div class="kv"><span class="k">冲突码</span><span class="v mono" style="color:var(--red)">ALREADY_CHECKED_IN</span></div>
+          </div>
+          <div class="entry-card" style="background:#FBF3E1;border-color:var(--gold-soft);display:flex;gap:10px;align-items:flex-start">
+            <i data-ic="info" class="ic" style="color:var(--gold-ink);width:16px;height:16px;flex:0 0 16px;margin-top:1px"></i>
+            <div class="fs12" style="color:#7A5A22;line-height:1.6">如确需重扫，请由管理员在「重扫审批」中开具一次性许可（15 分钟内有效）。</div>
+          </div>
+        </div>
+        <div class="entry-foot">
+          <button class="big-btn" style="flex:0 0 96px;background:#fff;border:1px solid var(--line);color:var(--ink-2)">返回</button>
+          <button class="big-btn gold"><i data-ic="shield" class="ic"></i>申请重扫</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6 invalid qr -->
+  <div class="flow-col">
+    <div class="flow-cap"><span class="n">六</span>无效二维码</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="phone-screen">
+        <div class="entry-body" style="padding-top:56px;background:linear-gradient(180deg,#F7E6E3,#F4EFE6 40%)">
+          <div class="result-hero warn">
+            <div class="rh-ico"><i data-ic="x" class="ic"></i></div>
+            <h3>二维码无效</h3>
+            <p>无法识别的凭证，请重新扫描或手动输入</p>
+          </div>
+          <div class="entry-card">
+            <div class="kv"><span class="k">错误码</span><span class="v mono" style="color:var(--red)">INVALID_QR</span></div>
+            <div class="kv"><span class="k">可能原因</span><span class="v">图像模糊 / 非本场二维码</span></div>
+            <div class="kv"><span class="k">处理建议</span><span class="v">核对凭证或改用编号查询</span></div>
+          </div>
+        </div>
+        <div class="entry-foot">
+          <button class="big-btn" style="background:#fff;border:1px solid var(--line);color:var(--ink-2)"><i data-ic="scan" class="ic"></i>重新扫描</button>
+          <button class="big-btn primary"><i data-ic="edit" class="ic"></i>手动输入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>

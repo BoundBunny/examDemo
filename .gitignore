@@ -1,0 +1,41 @@
+# ---- secrets / local env ----
+.env
+.env.local
+*.local
+
+# ---- Java / Maven ----
+backend/target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+.mvn/timing.properties
+
+# ---- Node / Vite ----
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# ---- IDE / OS ----
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# ---- runtime data (never commit) ----
+data/
+logs/
+*.log
+*.pid
+uploads/
+exports/
+backups/
+
+# ---- generated ----
+frontend/coverage/
+backend/target/
+test-results/
+playwright-report/

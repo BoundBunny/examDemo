@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>舞台控制 · 礼序 LIXU</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-nav="stage" data-crumb="现场执行 / 舞台控制">
+<div class="app">
+  <aside class="sidebar" data-sidebar></aside>
+  <div class="main">
+    <header class="topbar" data-topbar></header>
+    <main class="page">
+
+      <div class="pg-head">
+        <div>
+          <div class="eyebrow">Stage · 舞台控制台</div>
+          <h2>授位舞台控制</h2>
+          <p>主舞台 · 第 3 轮 · 操作员 王强（STAGE_STAFF）</p>
+        </div>
+        <div class="head-actions">
+          <span class="pill green"><span class="dot"></span>大屏已同步</span>
+          <a class="btn ghost" href="stage-entry.html"><i data-ic="scan"></i>手机扫码入队</a>
+          <button class="btn ghost"><i data-ic="clock"></i>暂停叫号</button>
+        </div>
+      </div>
+
+      <!-- current + next -->
+      <div class="grid mb20" style="grid-template-columns:1.7fr 1fr">
+        <div class="card" style="background:linear-gradient(130deg,#1B3550,#122540 60%,#0E1E33);color:#EDE3CE;border:0;padding:26px 28px;position:relative;overflow:hidden">
+          <div style="position:absolute;inset:0;background:radial-gradient(460px 280px at 88% -10%,rgba(201,164,99,.30),transparent 62%)"></div>
+          <div style="position:absolute;right:20px;bottom:-30px;opacity:.10"><svg width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="#E7D9B8" stroke-width=".5"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 5.9L12 16.9 6.6 19.8l1.3-5.9L3.4 9.8l6-.7z"/></svg></div>
+          <div style="position:relative">
+            <div class="row" style="gap:10px">
+              <span class="pill" style="background:rgba(111,207,151,.18);color:#8FE3AF"><span class="dot"></span>ON STAGE · 正在登台</span>
+              <span class="fs12" style="color:#93A7BD">已登台 00:38</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:22px;margin-top:16px">
+              <span class="avatar gold ring" style="--av:78px;font-size:30px">张</span>
+              <div>
+                <div class="serif" style="font-size:42px;letter-spacing:4px;color:#F5ECD8;line-height:1">张明远</div>
+                <div class="row" style="gap:14px;margin-top:10px;font-size:13px;color:#A9B9CA">
+                  <span>计算机学院</span><span style="opacity:.4">·</span><span>硕士研究生</span><span style="opacity:.4">·</span><span class="mono" style="color:#E0C488">A-014</span>
+                </div>
+              </div>
+            </div>
+            <div class="row" style="gap:10px;margin-top:24px">
+              <button class="btn gold" style="height:46px"><i data-ic="checkCircle"></i>完成授位</button>
+              <button class="btn ghost" style="height:46px;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:#E7DCC6"><i data-ic="x"></i>移出舞台</button>
+              <button class="btn ghost" style="height:46px;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:#E7DCC6"><i data-ic="external"></i>详情</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card pad" style="display:flex;flex-direction:column">
+          <div class="sec-head"><div><div class="sec-title" style="font-size:16px">下一位</div><div class="sec-sub">队首 · 候场中</div></div><span class="pill amber"><span class="dot"></span>已候场</span></div>
+          <div class="verify-head" style="padding:6px 0">
+            <span class="avatar blue" style="--av:54px">李</span>
+            <div><b style="font-size:20px">李思远</b><span>软件工程学院 · 学士</span>
+              <div class="fs12 muted mt4 mono">公开编号 B-032 · 座位 B-02-08</div>
+            </div>
+          </div>
+          <div class="card pad mt12" style="background:#FBF7EF;border-color:var(--line-2);padding:12px 14px">
+            <div class="between fs12"><span class="muted">入队时间</span><span class="ink2 mono">09:38:12</span></div>
+            <div class="between fs12 mt8"><span class="muted">已等待</span><span class="ink2 mono">6 分 24 秒</span></div>
+          </div>
+          <button class="btn primary block mt16" style="height:48px;font-size:15px"><i data-ic="play"></i>呼叫下一位</button>
+          <div class="tc fs12 muted mt8">队列剩余 214 人 · EMPTY_QUEUE 时按钮置灰</div>
+        </div>
+      </div>
+
+      <!-- queue + rhythm -->
+      <div class="grid" style="grid-template-columns:1.7fr 1fr">
+        <div class="card pad">
+          <div class="sec-head">
+            <div><div class="sec-title">候场队列</div><div class="sec-sub">已签到且已入队 · 按队列顺序叫号</div></div>
+            <div class="row" style="gap:8px"><span class="pill navy">214 人候场</span><button class="btn sm ghost"><i data-ic="refresh"></i>刷新</button></div>
+          </div>
+          <div class="table-wrap">
+            <table class="tbl tight">
+              <thead><tr><th style="width:40px">#</th><th>参与者</th><th>学院</th><th>入队时间</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody>
+                <tr style="background:#FBF6EC">
+                  <td class="idx">01</td>
+                  <td><div class="name-cell"><span class="avatar blue">李</span><div><div class="nm">李思远</div><div class="sub mono">B-032</div></div></div></td>
+                  <td>软件工程学院</td><td class="num">09:38:12</td>
+                  <td><span class="pill amber"><span class="dot"></span>候场中</span></td>
+                  <td><div class="row-actions"><button class="btn sm primary">呼叫</button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td>
+                </tr>
+                <tr>
+                  <td class="idx">02</td>
+                  <td><div class="name-cell"><span class="avatar plum">王</span><div><div class="nm">王雅琴</div><div class="sub mono">C-008</div></div></div></td>
+                  <td>外国语学院</td><td class="num">09:39:04</td>
+                  <td><span class="pill gray"><span class="dot"></span>等待中</span></td>
+                  <td><div class="row-actions"><button class="btn sm ghost"><i data-ic="up"></i></button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td>
+                </tr>
+                <tr>
+                  <td class="idx">03</td>
+                  <td><div class="name-cell"><span class="avatar green">陈</span><div><div class="nm">陈可欣</div><div class="sub mono">A-077</div></div></div></td>
+                  <td>设计学院</td><td class="num">09:39:41</td>
+                  <td><span class="pill gray"><span class="dot"></span>等待中</span></td>
+                  <td><div class="row-actions"><button class="btn sm ghost"><i data-ic="up"></i></button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td>
+                </tr>
+                <tr>
+                  <td class="idx">04</td>
+                  <td><div class="name-cell"><span class="avatar rose">赵</span><div><div class="nm">赵一鸣</div><div class="sub mono">B-045</div></div></div></td>
+                  <td>经济管理学院</td><td class="num">09:40:18</td>
+                  <td><span class="pill gray"><span class="dot"></span>等待中</span></td>
+                  <td><div class="row-actions"><button class="btn sm ghost"><i data-ic="up"></i></button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td>
+                </tr>
+                <tr>
+                  <td class="idx">05</td>
+                  <td><div class="name-cell"><span class="avatar gold">孙</span><div><div class="nm">孙悦</div><div class="sub mono">A-021</div></div></div></td>
+                  <td>计算机学院</td><td class="num">09:41:02</td>
+                  <td><span class="pill gray"><span class="dot"></span>等待中</span></td>
+                  <td><div class="row-actions"><button class="btn sm ghost"><i data-ic="up"></i></button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="col" style="gap:18px">
+          <div class="card pad">
+            <div class="sec-head"><div class="sec-title" style="font-size:16px">舞台节奏</div><span class="pill green">正常</span></div>
+            <div class="between fs12 muted mb8"><span>本轮进度</span><span><b class="ink2">68</b> / 120</span></div>
+            <div class="progress mb16"><i style="width:56.6%"></i></div>
+            <div class="grid g2" style="gap:12px">
+              <div class="card pad" style="padding:14px;box-shadow:none;background:#FBF7EF"><div class="fs12 muted">平均每人</div><div class="serif" style="font-size:22px;margin-top:2px">42<small style="font-size:12px;color:var(--muted)"> 秒</small></div></div>
+              <div class="card pad" style="padding:14px;box-shadow:none;background:#FBF7EF"><div class="fs12 muted">预计剩余</div><div class="serif" style="font-size:22px;margin-top:2px">36<small style="font-size:12px;color:var(--muted)"> 分</small></div></div>
+              <div class="card pad" style="padding:14px;box-shadow:none;background:#FBF7EF"><div class="fs12 muted">已完成授位</div><div class="serif" style="font-size:22px;margin-top:2px">968</div></div>
+              <div class="card pad" style="padding:14px;box-shadow:none;background:#FBF7EF"><div class="fs12 muted">当前轮次</div><div class="serif" style="font-size:22px;margin-top:2px">第 3 轮</div></div>
+            </div>
+          </div>
+
+          <div class="card pad">
+            <div class="sec-head"><div class="sec-title" style="font-size:16px">本轮操作日志</div><a class="link-more" href="audit.html">全部<i data-ic="right"></i></a></div>
+            <div class="tl">
+              <div class="tl-item green"><div class="tl-time">15:41:38</div><div class="tl-title">张明远 登台</div><div class="tl-desc">WAITING → ON_STAGE</div></div>
+              <div class="tl-item blue"><div class="tl-time">15:40:56</div><div class="tl-title">李思远 完成授位</div><div class="tl-desc">ON_STAGE → DONE</div></div>
+              <div class="tl-item blue"><div class="tl-time">15:40:12</div><div class="tl-title">陈可欣 完成授位</div><div class="tl-desc">ON_STAGE → DONE</div></div>
+              <div class="tl-item red"><div class="tl-time">15:38:44</div><div class="tl-title">王雅琴 已移出舞台</div><div class="tl-desc">WAITING → CANCELLED</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>

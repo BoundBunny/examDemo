@@ -1,0 +1,67 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: lixu-ceremony
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  datasource:
+    url: jdbc:mysql://127.0.0.1:${MYSQL_HOST_PORT:3307}/${MYSQL_DATABASE:graduation_saas}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false&rewriteBatchedStatements=true
+    username: ${MYSQL_APP_USER:lixu_app}
+    password: ${MYSQL_APP_PASSWORD:LixuApp!2026}
+    hikari:
+      maximum-pool-size: 16
+      minimum-idle: 2
+      connection-timeout: 5000
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    enabled: true
+    url: jdbc:mysql://127.0.0.1:${MYSQL_HOST_PORT:3307}/${MYSQL_DATABASE:graduation_saas}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+    user: ${MYSQL_MIGRATOR_USER:lixu_migrator}
+    password: ${MYSQL_MIGRATOR_PASSWORD:LixuMigrator!2026}
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+  rabbitmq:
+    host: 127.0.0.1
+    port: ${RABBITMQ_HOST_PORT:5673}
+    username: ${RABBITMQ_USER:lixu}
+    password: ${RABBITMQ_PASSWORD:LixuMq!2026}
+    virtual-host: ${RABBITMQ_VHOST:/lixu}
+    connection-timeout: 3000
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+  mvc:
+    problemdetails:
+      enabled: false
+
+lixu:
+  jwt:
+    secret: ${JWT_SECRET:change-me-in-production-please-use-32-bytes-min-secret-key-2026}
+    access-ttl-seconds: 900
+    refresh-ttl-seconds: 604800
+  qr:
+    hmac-secret: ${QR_HMAC_SECRET:change-me-qr-hmac-secret-32-bytes-minimum-2026}
+    key-id: ${QR_KEY_ID:k1}
+    ttl-seconds: 31536000
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    root: INFO
+    com.lixu.ceremony: INFO

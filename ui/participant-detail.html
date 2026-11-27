@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>参与者详情 · 礼序 LIXU</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  .pd-hero{background:linear-gradient(160deg,#1A3350,#122640);color:#EDE3CE;border-radius:18px;padding:26px 28px;display:flex;align-items:center;gap:22px;position:relative;overflow:hidden}
+  .pd-hero::after{content:"";position:absolute;right:-40px;bottom:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(201,164,99,.22),transparent 70%)}
+  .pd-hero .avatar{--av:76px;border:2px solid rgba(201,164,99,.5)}
+  .pd-hero h2{font-family:var(--serif);font-size:30px;letter-spacing:2px;color:#F4EAD4;margin:0}
+  .pd-hero .pd-sub{margin-top:7px;font-size:12.5px;color:#9FB2C6;display:flex;gap:14px;flex-wrap:wrap}
+  .pd-hero .pd-tags{margin-top:12px;display:flex;gap:8px}
+  .pd-hero .pd-tags .pill{background:rgba(255,255,255,.09);color:#CBD8E4}
+  .qrcode-big{width:200px;height:200px;margin:0 auto;border-radius:12px;background:#fff;padding:8px;border:1px solid var(--line)}
+  .stat-tile{background:#FBF7EF;border:1px solid var(--line-2);border-radius:14px;padding:16px}
+  .stat-tile .l{font-size:12px;color:var(--muted)}
+  .stat-tile .row > .v{font-family:var(--serif);font-size:26px;margin-top:0}
+  .flowline{display:flex;flex-direction:column;gap:0}
+  .fl-row{display:flex;gap:14px;position:relative;padding-bottom:20px}
+  .fl-row:last-child{padding-bottom:0}
+  .fl-dot{width:22px;height:22px;border-radius:50%;flex:0 0 22px;display:grid;place-items:center;background:#fff;border:2px solid var(--line);z-index:1}
+  .fl-dot.done{background:var(--green);border-color:var(--green);color:#fff}
+  .fl-dot.cur{background:var(--navy);border-color:var(--navy);color:#fff}
+  .fl-dot .ic{width:12px;height:12px}
+  .fl-row::before{content:"";position:absolute;left:10px;top:22px;bottom:0;width:2px;background:var(--line-2)}
+  .fl-row:last-child::before{display:none}
+  .fl-body b{font-size:13.5px}
+  .fl-body p{font-size:12px;color:var(--muted);margin-top:2px}
+</style>
+</head>
+<body data-nav="participants" data-crumb="工作台 / 参与者名录 / 张明远">
+<div class="app">
+  <aside class="sidebar" data-sidebar></aside>
+  <div class="main">
+    <header class="topbar" data-topbar></header>
+    <main class="page">
+
+      <div class="row mb20" style="gap:12px">
+        <a class="btn sm ghost" href="participants.html"><i data-ic="right" style="transform:rotate(180deg)"></i>返回名录</a>
+        <span class="fs12 muted">参与者档案 · ID 0001</span>
+      </div>
+
+      <div class="pd-hero mb20">
+        <span class="avatar gold">张</span>
+        <div style="flex:1">
+          <h2>张明远</h2>
+          <div class="pd-sub">
+            <span><i data-ic="qr" class="ic" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px"></i>编号 G2024-0001</span>
+            <span><i data-ic="mail" class="ic" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px"></i>zhangmy@lixu.edu.cn</span>
+            <span><i data-ic="building" class="ic" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px"></i>计算机学院</span>
+          </div>
+          <div class="pd-tags"><span class="pill">座位 A-01-14</span><span class="pill">第 3 轮</span><span class="pill">硕士</span></div>
+        </div>
+        <div class="row" style="gap:8px;align-self:flex-start">
+          <button class="btn ghost" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16);color:#EADFC8"><i data-ic="edit"></i>编辑资料</button>
+        </div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:1.6fr 1fr">
+        <div class="col" style="gap:18px">
+
+          <div class="grid g2" style="gap:16px">
+            <div class="stat-tile">
+              <div class="l">签到状态</div>
+              <div class="row" style="justify-content:space-between;align-items:center">
+                <div class="v" style="color:var(--green)">已签到</div>
+                <span class="pill green"><span class="dot"></span>有效</span>
+              </div>
+              <div class="kv mt12" style="border-top:1px dashed var(--line-2)"><span class="k">签到时间</span><span class="v">09:42:16</span></div>
+              <div class="kv"><span class="k">操作人员</span><span class="v">李明 · ENTRY #1</span></div>
+              <div class="kv"><span class="k">签到轮次</span><span class="v">第 1 轮</span></div>
+            </div>
+            <div class="stat-tile">
+              <div class="l">上台状态</div>
+              <div class="row" style="justify-content:space-between;align-items:center">
+                <div class="v" style="color:var(--navy)">正在上台</div>
+                <span class="pill navy"><span class="dot"></span>ON_STAGE</span>
+              </div>
+              <div class="kv mt12" style="border-top:1px dashed var(--line-2)"><span class="k">入队时间</span><span class="v">09:38:12</span></div>
+              <div class="kv"><span class="k">登台时间</span><span class="v">09:41:38</span></div>
+              <div class="kv"><span class="k">队列序号</span><span class="v">#3 / 214</span></div>
+            </div>
+          </div>
+
+          <div class="card pad">
+            <div class="sec-head"><div><div class="sec-title">状态流转</div><div class="sec-sub">从建档到完成授位的完整链路</div></div></div>
+            <div class="flowline">
+              <div class="fl-row"><span class="fl-dot done"><i data-ic="check"></i></span><div class="fl-body"><b>已建档</b><p>2024-06-01 10:00 · 批量导入 graduation_2024.xlsx</p></div></div>
+              <div class="fl-row"><span class="fl-dot done"><i data-ic="check"></i></span><div class="fl-body"><b>已签到</b><p>2024-06-28 09:42:16 · ENTRY #1 李明</p></div></div>
+              <div class="fl-row"><span class="fl-dot done"><i data-ic="check"></i></span><div class="fl-body"><b>加入候场队列</b><p>2024-06-28 09:38:12 · 舞台 STAGE_STAFF 王强</p></div></div>
+              <div class="fl-row"><span class="fl-dot cur"><i data-ic="mic"></i></span><div class="fl-body"><b>正在上台</b><p>2024-06-28 09:41:38 · 第 3 轮</p></div></div>
+              <div class="fl-row"><span class="fl-dot"></span><div class="fl-body"><b>完成授位</b><p>待完成</p></div></div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="col" style="gap:18px">
+          <div class="card pad">
+            <div class="sec-head"><div class="sec-title" style="font-size:16px">专属二维码</div><span class="pill gold">唯一</span></div>
+            <div class="qrcode-big" data-qr="LX-G2024-0001" data-size="184"></div>
+            <div class="tc mt12"><div class="mono fw6" style="letter-spacing:1px;font-size:14px">G2024-0001</div><div class="fs12 muted mt4">签到与舞台共用同一二维码</div></div>
+            <div class="row mt16" style="gap:8px">
+              <button class="btn sm ghost grow"><i data-ic="printer"></i>打印</button>
+              <button class="btn sm gold grow"><i data-ic="refresh"></i>补发新码</button>
+            </div>
+            <div class="fs11 muted mt12" style="line-height:1.7;text-align:center">补发后原码自动失效；重印只读不换码。</div>
+          </div>
+
+          <div class="entry-card" style="background:#FBF3E1;border-color:var(--gold-soft);display:flex;gap:10px;align-items:flex-start">
+            <i data-ic="info" class="ic" style="color:var(--gold-ink);width:16px;height:16px;flex:0 0 16px;margin-top:1px"></i>
+            <div class="fs12" style="color:#7A5A22;line-height:1.7">已签到参与者如需再次扫码入队，系统校验签到状态后放行；重复入队与重复签到均会被拦截。</div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>

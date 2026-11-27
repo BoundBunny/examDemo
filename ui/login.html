@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · 礼序 LIXU</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="auth">
+  <!-- hero -->
+  <section class="auth-hero">
+    <div class="ah-glow"></div>
+    <svg class="ah-arch" viewBox="0 0 24 24" fill="none" stroke="#E7D9B8" stroke-width=".35"><path d="M3 21V9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12M1.5 21h21M7 7V4.5h10V7M9 11h.01M15 11h.01M9 15h.01M15 15h.01M9 19h.01M15 19h.01M12 7v2"/></svg>
+
+    <div class="auth-brand">
+      <div class="brand-mark">礼</div>
+      <div class="brand-text"><strong>礼序</strong><span>LIXU · CEREMONY OS</span></div>
+    </div>
+
+    <div class="auth-hero-mid">
+      <div class="kicker">Graduation · Check-in &amp; Stage</div>
+      <h1>让每一场典礼<br>都有<em>秩序与温度</em></h1>
+      <p>从扫码签到、候场排队到登台授位，礼序以一条清晰的闭环，串起毕业典礼的每个高光时刻。</p>
+      <div class="auth-metrics">
+        <div class="am"><b>36</b><span>院校正在使用</span></div>
+        <div class="am"><b>128万+</b><span>累计签到人次</span></div>
+        <div class="am"><b>99.98%</b><span>签到成功率</span></div>
+      </div>
+    </div>
+
+    <div class="auth-foot">
+      <span>© 2024 礼序 LIXU</span>
+      <span>隐私政策</span>
+      <span>服务条款</span>
+    </div>
+  </section>
+
+  <!-- form -->
+  <section class="auth-panel">
+    <div class="auth-form">
+      <div class="af-head">
+        <h2>欢迎回来</h2>
+        <p>登录以进入典礼运营控制台</p>
+      </div>
+
+      <div class="role-tabs mt20">
+        <div class="role-tab active">运营管理员</div>
+        <div class="role-tab">现场工作人员</div>
+        <div class="role-tab">大屏设备</div>
+      </div>
+
+      <form onsubmit="return false">
+        <div class="field">
+          <label>工作邮箱</label>
+          <div class="input-ico"><i data-ic="mail"></i><input class="input" type="email" placeholder="name@university.edu.cn" value="zhangmy@lixu.edu.cn"></div>
+        </div>
+        <div class="field">
+          <label>登录密码</label>
+          <div class="input-ico"><i data-ic="shield"></i><input class="input" type="password" placeholder="请输入密码" value="············"></div>
+        </div>
+        <div class="auth-row">
+          <div class="auth-check on"><span class="box"><i data-ic="check" class="ic"></i></span>记住此设备 7 天</div>
+          <a href="#" style="color:var(--gold-ink)">忘记密码？</a>
+        </div>
+        <button class="btn gold lg block" style="letter-spacing:2px" onclick="location.href='dashboard.html'">登 录</button>
+      </form>
+
+      <div class="auth-sep">或使用 SSO 登录</div>
+      <div class="row" style="gap:10px">
+        <button class="btn ghost grow"><i data-ic="building"></i>校园统一身份</button>
+        <button class="btn ghost grow"><i data-ic="qr"></i>扫码登录</button>
+      </div>
+
+      <div class="auth-note">首次登录？请联系所在院校的租户管理员开通账号。<br>登录即表示同意《数据安全与隐私保护说明》。</div>
+    </div>
+  </section>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>

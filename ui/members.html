@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成员与权限 · 礼序 LIXU</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  .role-card{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fff}
+  .role-card .rc-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;margin-bottom:12px}
+  .mx td,.mx th{text-align:center}
+  .mx td:first-child,.mx th:first-child{text-align:left}
+  .yes{color:var(--green);display:inline-flex}
+  .no{color:#C9C2B4;display:inline-flex}
+  .yes .ic,.no .ic{width:16px;height:16px;margin:0 auto}
+</style>
+</head>
+<body data-nav="members" data-crumb="运营管理 / 成员与权限">
+<div class="app">
+  <aside class="sidebar" data-sidebar></aside>
+  <div class="main">
+    <header class="topbar" data-topbar></header>
+    <main class="page">
+
+      <div class="pg-head">
+        <div>
+          <div class="eyebrow">Members · 成员与权限</div>
+          <h2>成员与角色授权</h2>
+          <p>管理展望未来学院租户下的账号、角色与活动级授权范围。</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost"><i data-ic="download"></i>导出成员</button>
+          <button class="btn primary"><i data-ic="plus"></i>邀请成员</button>
+        </div>
+      </div>
+
+      <div class="grid g4 mb20">
+        <div class="role-card"><div class="rc-ico" style="background:var(--navy-soft);color:#2B4A6B"><i data-ic="shield"></i></div><div class="serif fw6" style="font-size:18px">TENANT_ADMIN</div><div class="fs12 muted mt4">租户管理员 · 全部权限</div><div class="fs12 mt12"><b class="serif" style="font-size:20px">1</b> <span class="muted">人</span></div></div>
+        <div class="role-card"><div class="rc-ico" style="background:var(--blue-soft);color:#335A86"><i data-ic="scan"></i></div><div class="serif fw6" style="font-size:18px">ENTRY_STAFF</div><div class="fs12 muted mt4">签到工作人员 · 签到点</div><div class="fs12 mt12"><b class="serif" style="font-size:20px">3</b> <span class="muted">人</span></div></div>
+        <div class="role-card"><div class="rc-ico" style="background:var(--gold-wash);color:var(--gold-ink)"><i data-ic="mic"></i></div><div class="serif fw6" style="font-size:18px">STAGE_STAFF</div><div class="fs12 muted mt4">舞台工作人员 · 主舞台</div><div class="fs12 mt12"><b class="serif" style="font-size:20px">2</b> <span class="muted">人</span></div></div>
+        <div class="role-card"><div class="rc-ico" style="background:var(--green-soft);color:#3C6A4B"><i data-ic="monitor"></i></div><div class="serif fw6" style="font-size:18px">DISPLAY</div><div class="fs12 muted mt4">大屏只读 · 设备绑定</div><div class="fs12 mt12"><b class="serif" style="font-size:20px">2</b> <span class="muted">人</span></div></div>
+      </div>
+
+      <div class="card pad mb20">
+        <div class="sec-head"><div><div class="sec-title">成员列表</div><div class="sec-sub">共 8 位成员 · 2 位待确认授权</div></div>
+          <div class="searchbox" style="width:240px;box-shadow:none"><i data-ic="search"></i><input placeholder="搜索成员…"></div>
+        </div>
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead><tr><th>成员</th><th>角色</th><th>授权范围</th><th>最近活跃</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+            <tbody>
+              <tr><td><div class="name-cell"><span class="avatar gold">张</span><div><div class="nm">张明远</div><div class="sub">zhangmy@lixu.edu.cn</div></div></div></td><td><span class="pill navy">TENANT_ADMIN</span></td><td>全部活动</td><td class="num">刚刚</td><td><span class="pill green"><span class="dot"></span>启用</span></td><td><div class="row-actions"><button class="btn sm ghost">编辑</button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td></tr>
+              <tr><td><div class="name-cell"><span class="avatar blue">李</span><div><div class="nm">李明</div><div class="sub">liming@lixu.edu.cn</div></div></div></td><td><span class="pill blue">ENTRY_STAFF</span></td><td>ENTRY #1 · 东门</td><td class="num">2 分钟前</td><td><span class="pill green"><span class="dot"></span>启用</span></td><td><div class="row-actions"><button class="btn sm ghost">编辑</button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td></tr>
+              <tr><td><div class="name-cell"><span class="avatar green">王</span><div><div class="nm">王强</div><div class="sub">wangq@lixu.edu.cn</div></div></div></td><td><span class="pill blue">STAGE_STAFF</span></td><td>主舞台</td><td class="num">1 分钟前</td><td><span class="pill green"><span class="dot"></span>启用</span></td><td><div class="row-actions"><button class="btn sm ghost">编辑</button><button class="btn sm ghost"><i data-ic="more"></i></button></div></td></tr>
+              <tr><td><div class="name-cell"><span class="avatar plum">陈</span><div><div class="nm">陈静</div><div class="sub">chenj@lixu.edu.cn</div></div></div></td><td><span class="pill gray">DISPLAY</span></td><td>DISPLAY-01</td><td class="num">—</td><td><span class="pill amber"><span class="dot"></span>待确认</span></td><td><div class="row-actions"><button class="btn sm soft">确认授权</button></div></td></tr>
+              <tr><td><div class="name-cell"><span class="avatar rose">刘</span><div><div class="nm">刘洋</div><div class="sub">liuy@lixu.edu.cn</div></div></div></td><td><span class="pill blue">ENTRY_STAFF</span></td><td>ENTRY #2 · 西门</td><td class="num">—</td><td><span class="pill amber"><span class="dot"></span>待确认</span></td><td><div class="row-actions"><button class="btn sm soft">确认授权</button></div></td></tr>
+              <tr><td><div class="name-cell"><span class="avatar blue">周</span><div><div class="nm">周敏</div><div class="sub">zhoum@lixu.edu.cn</div></div></div></td><td><span class="pill blue">ENTRY_STAFF</span></td><td>ENTRY #1 · 东门</td><td class="num">昨天</td><td><span class="pill gray"><span class="dot"></span>停用</span></td><td><div class="row-actions"><button class="btn sm ghost">启用</button></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="sec-head"><div><div class="sec-title">角色权限矩阵</div><div class="sec-sub">按角色的能力边界</div></div></div>
+        <div class="table-wrap">
+          <table class="tbl mx">
+            <thead><tr><th>能力</th><th>TENANT_ADMIN</th><th>ENTRY_STAFF</th><th>STAGE_STAFF</th><th>DISPLAY</th></tr></thead>
+            <tbody>
+              <tr><td>查看名册与统计</td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td></tr>
+              <tr><td>批量建档 / 出码 / 补发</td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td></tr>
+              <tr><td>扫码签到放行</td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td></tr>
+              <tr><td>审批重扫许可</td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td></tr>
+              <tr><td>舞台叫号 / 完成 / 移出</td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="yes"><i data-ic="check"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td></tr>
+              <tr><td>大屏展示（只读）</td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="no"><i data-ic="x"></i></span></td><td><span class="yes"><i data-ic="check"></i></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>
