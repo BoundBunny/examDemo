@@ -119,6 +119,38 @@ export interface QrInfo {
   tokenVersion: number;
 }
 
+export interface ImportRow {
+  code?: string;
+  name?: string;
+  email?: string;
+  seatNo?: string;
+  college?: string;
+  program?: string;
+  note?: string;
+  [key: string]: unknown;
+}
+
+export interface ImportPreviewRow {
+  rowNo: number;
+  code?: string;
+  name?: string;
+  status: 'OK' | 'DUPLICATE_IN_FILE' | 'DUPLICATE_DB' | 'INVALID' | string;
+  message?: string;
+  warning?: string;
+  fields?: Record<string, string>;
+}
+
+export interface ImportPreviewResult {
+  rows: ImportPreviewRow[];
+  summary: { total: number; ok: number; warning: number; error: number };
+}
+
+export interface ImportCommitResult {
+  created: number;
+  skipped: number;
+  errors: { rowNo: number; code?: string; message: string }[];
+}
+
 export interface ScanLookupResult {
   participant: Participant;
   qr: QrInfo;

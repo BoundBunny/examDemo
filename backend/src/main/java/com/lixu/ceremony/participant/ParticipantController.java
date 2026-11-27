@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,6 +33,32 @@ public class ParticipantController {
                                     @RequestParam(defaultValue = "20") int pageSize) {
         Authz.EventInfo e = authz.requireAnyEventRole(eventId, READ_ROLES);
         return ApiResponse.data(participants.list(e, search, status, page, pageSize));
+    }
+
+    @GetMapping("/participants/export")
+    public ResponseEntity<byte[]> export(@PathVariable String eventId) {
+        Authz.EventInfo e = authz.requireAnyEventRole(eventId, READ_ROLES);
+        byte[] csv = participants.exportCsv(e);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"participants-" + eventId + ".csv\"");
+        return new ResponseEntity<>(csv, headers, org.springframework.http.HttpStatus.OK);
+    }
+
+    public record ImportRequest(List<Map<String, Object>> rows) {}
+
+    @PostMapping("/participants/import/preview")
+    public Map<String, Object> importPreview(@PathVariable String eventId, @RequestBody ImportRequest req) {
+        Authz.EventInfo e = authz.requireTenantAdmin(eventId);
+        return ApiResponse.data(participants.previewImport(e, req.rows() == null ? List.of() : req.rows()));
+    }
+
+    @PostMapping("/participants/import/commit")
+    public Map<String, Object> importCommit(@PathVariable String eventId, @RequestBody ImportRequest req) {
+        Authz.EventInfo e = authz.requireTenantAdmin(eventId);
+        Map<String, Object> result = participants.commitImport(e, req.rows() == null ? List.of() : req.rows());
+        audit.success(e, "PARTICIPANT_IMPORTED", "EVENT", eventId, null, "OK", result);
+        return ApiResponse.data(result);
     }
 
     @GetMapping("/participants/{participantId}")
@@ -85,8 +112,8 @@ public class ParticipantController {
     public Map<String, Object> reissue(@PathVariable String eventId, @PathVariable String participantId) {
         Authz.EventInfo e = authz.requireTenantAdmin(eventId);
         participants.get(e, participantId);
-        qr.reissue(e, participantId);
+        Map<String, Object> issued = qr.reissue(e, participantId);
         audit.success(e, "QR_REISSUED", "PARTICIPANT", participantId, participantId, "OK", Map.of());
-        return ApiResponse.data(Map.of("reissued", true));
+        return ApiResponse.data(Map.of("reissued", true, "tokenVersion", issued.get("tokenVersion")));
     }
 }

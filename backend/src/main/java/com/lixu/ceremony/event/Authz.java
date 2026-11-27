@@ -75,6 +75,15 @@ public class Authz {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("id", e.id()); m.put("tenantId", e.tenantId()); m.put("name", e.name()); m.put("code", e.code());
         m.put("status", e.status()); m.put("settings", e.settingsJson());
+        CurrentUser cu = SecurityUtils.current();
+        String roleCode = null;
+        if (cu.tenantAdmin()) roleCode = "TENANT_ADMIN";
+        else if (cu.platformAdmin()) roleCode = "PLATFORM_ADMIN";
+        else {
+            List<String> roles = eventRoles(e.id(), cu.id());
+            roleCode = roles.isEmpty() ? null : roles.get(0);
+        }
+        m.put("roleCode", roleCode);
         m.put("venue", e.venue());
         m.put("startsAt", e.startsAt() == null ? null : com.lixu.ceremony.common.Times.iso(e.startsAt().toLocalDateTime()));
         m.put("endsAt", e.endsAt() == null ? null : com.lixu.ceremony.common.Times.iso(e.endsAt().toLocalDateTime()));

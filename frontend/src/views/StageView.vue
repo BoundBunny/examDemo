@@ -126,6 +126,18 @@ async function dequeueItem(q: StageQueueItem) {
   }
 }
 
+async function moveItem(q: StageQueueItem, direction: 'UP' | 'DOWN') {
+  busy.value = true;
+  try {
+    state.value = await stageApi.move(eventId.value, q.queueItemId, direction);
+    toast.success(`已${direction === 'UP' ? '上移' : '下移'} ${q.name}`);
+  } catch (e) {
+    toastError(e);
+  } finally {
+    busy.value = false;
+  }
+}
+
 /* enqueue modal */
 const enqueueOpen = ref(false);
 const enqueueCode = ref('');
@@ -259,6 +271,8 @@ onMounted(load);
                   <td>
                     <div class="row-actions">
                       <button class="btn sm primary" :disabled="busy" @click="callNext">呼叫</button>
+                      <button v-if="q.status === 'WAITING' && i > 0" class="btn sm ghost" title="上移" :disabled="busy" @click="moveItem(q, 'UP')"><Icon name="up" /></button>
+                      <button v-if="q.status === 'WAITING' && i < preview.length - 1" class="btn sm ghost" title="下移" :disabled="busy" @click="moveItem(q, 'DOWN')"><Icon name="up" style="transform: rotate(180deg)" /></button>
                       <button v-if="q.status === 'SKIPPED'" class="btn sm ghost" title="恢复" :disabled="busy" @click="resumeItem(q)"><Icon name="refresh" /></button>
                       <button v-else class="btn sm ghost" title="跳过" :disabled="busy" @click="skipItem(q)"><Icon name="up" /></button>
                       <button class="btn sm ghost" title="移出" :disabled="busy" @click="dequeueItem(q)"><Icon name="more" /></button>

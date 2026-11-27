@@ -92,6 +92,16 @@ public class StageController {
         return ResponseEntity.status(o.httpStatus()).body(o.body());
     }
 
+    @PostMapping("/stage/{queueItemId}/move")
+    public ResponseEntity<Object> move(@PathVariable String eventId, @PathVariable String queueItemId,
+                                       @RequestHeader(value = "Idempotency-Key", required = false) String idem,
+                                       @RequestBody Map<String, Object> body) {
+        Authz.EventInfo e = authz.requireAnyEventRole(eventId, Set.of("QUEUE_STAFF", "STAGE_STAFF", "TENANT_ADMIN"));
+        String direction = body.get("direction") == null ? null : String.valueOf(body.get("direction"));
+        CommandService.Outcome o = stage.move(e, idem, queueItemId, direction);
+        return ResponseEntity.status(o.httpStatus()).body(o.body());
+    }
+
     @PostMapping("/stage/{queueItemId}/dequeue")
     public ResponseEntity<Object> dequeue(@PathVariable String eventId, @PathVariable String queueItemId,
                                           @RequestHeader(value = "Idempotency-Key", required = false) String idem) {

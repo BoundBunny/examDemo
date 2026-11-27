@@ -6,8 +6,8 @@ import Icon from '../components/Icon.vue';
 import StatusPill from '../components/StatusPill.vue';
 import Modal from '../components/Modal.vue';
 import QrImage from '../components/QrImage.vue';
-import { participantApi, type ParticipantInput } from '../api/client';
-import type { Participant } from '../api/types';
+import { fetchAuthorizedBlob, participantApi, type ParticipantInput } from '../api/client';
+import type { ImportPreviewResult, ImportRow, Participant } from '../api/types';
 import { toast, toastError } from '../composables/toast';
 import { eventState, findEvent, syncEventList } from '../stores/events';
 import { authState } from '../stores/auth';
@@ -166,6 +166,89 @@ function showQr(p: Participant) {
   qrOpen.value = true;
 }
 
+/* ---------- P1-01 batch import / export ---------- */
+const importOpen = ref(false);
+const importText = ref('');
+const preview = ref<ImportPreviewResult | null>(null);
+const importBusy = ref(false);
+const commitBusy = ref(false);
+
+function splitCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim());
+}
+
+function parseRoster(text: string): ImportRow[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (!lines.length) return [];
+  let start = 0;
+  const first = splitCsvLine(lines[0]);
+  const hasHeader = /编号|code/i.test(first[0] || '');
+  if (hasHeader) start = 1;
+  const rows: ImportRow[] = [];
+  for (let i = start; i < lines.length; i++) {
+    const c = splitCsvLine(lines[i]);
+    if (!c.some((x) => x)) continue;
+    rows.push({ code: c[0], name: c[1], email: c[2], seatNo: c[3], college: c[4], program: c[5], note: c[6] });
+  }
+  return rows;
+}
+
+function openImport() {
+  importText.value = '';
+  preview.value = null;
+  importOpen.value = true;
+}
+
+async function doPreview() {
+  const rows = parseRoster(importText.value);
+  if (!rows.length) { toast.warn('请粘贴 CSV 名册内容'); return; }
+  importBusy.value = true;
+  try {
+    preview.value = await participantApi.importPreview(eventId.value, rows);
+    toast.success(`解析 ${preview.value.summary.total} 行，通过 ${preview.value.summary.ok} 行`);
+  } catch (e) { toastError(e); }
+  finally { importBusy.value = false; }
+}
+
+async function doCommit() {
+  const rows = parseRoster(importText.value);
+  if (!rows.length) return;
+  commitBusy.value = true;
+  try {
+    const res = await participantApi.importCommit(eventId.value, rows);
+    toast.success(`已导入 ${res.created} 人${res.skipped ? `，跳过 ${res.skipped} 行` : ''}`);
+    if (res.errors.length) preview.value = { ...(preview.value as ImportPreviewResult), rows: res.errors.map((x) => ({ rowNo: x.rowNo, code: x.code, status: 'INVALID', message: x.message })) };
+    else importOpen.value = false;
+    await load();
+  } catch (e) { toastError(e); }
+  finally { commitBusy.value = false; }
+}
+
+async function downloadCsv() {
+  try {
+    const url = await fetchAuthorizedBlob(participantApi.exportUrl(eventId.value));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `participants-${eventId.value}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { toastError(e); }
+}
+
 onMounted(load);
 </script>
 
@@ -179,42 +262,40 @@ onMounted(load);
           <p>{{ eventName }} · 共 {{ total }} 人</p>
         </div>
         <div class="head-actions">
-          <button class="btn ghost" @click="toast.info('导入名册功能对接中')"><Icon name="upload" />导入名册</button>
-          <button class="btn ghost" @click="toast.info('批量出码请前往二维码与补发页')"><Icon name="qr" />批量出码</button>
+          <button class="btn ghost" @click="openImport"><Icon name="upload" />导入名册</button>
+          <button class="btn ghost" @click="downloadCsv"><Icon name="download" />导出 CSV</button>
+          <button class="btn ghost" @click="$router.push(`/events/${eventId}/qr-print`)"><Icon name="qr" />批量出码</button>
           <button class="btn primary" @click="openCreate"><Icon name="plus" />手动建档</button>
         </div>
       </div>
 
-      <!-- import pre-validation (演示数据) -->
-      <div class="import-card mb20">
+      <!-- P1-01 import preview -->
+      <div v-if="preview" class="import-card mb20">
         <div>
           <div class="row" style="gap: 10px">
             <span class="pill gold"><Icon name="checkCircle" size="13" />预校验已完成</span>
-            <span class="fs12 muted">graduation_2024.xlsx · 12.6 KB</span>
-            <span class="demo-tag">演示数据</span>
+            <span class="fs12 muted">粘贴 CSV 名册</span>
           </div>
           <div class="fw6 mt12" style="font-size: 15px">名册已解析，可确认后批量建档</div>
-          <div class="fs12 muted mt4">系统已校验必填项、编号唯一性与座位冲突，确认后将生成参与者档案与二维码。</div>
+          <div class="fs12 muted mt4">系统已校验必填项与编号唯一性，确认后将生成参与者档案与二维码。</div>
           <div class="im-stats mt16">
-            <div class="im-stat"><div class="n">24</div><div class="l">解析行数</div></div>
-            <div class="im-stat"><div class="n" style="color: var(--green)">22</div><div class="l">通过</div></div>
-            <div class="im-stat"><div class="n" style="color: var(--amber)">2</div><div class="l">警告</div></div>
-            <div class="im-stat"><div class="n" style="color: var(--red)">0</div><div class="l">错误</div></div>
+            <div class="im-stat"><div class="n">{{ preview.summary.total }}</div><div class="l">解析行数</div></div>
+            <div class="im-stat"><div class="n" style="color: var(--green)">{{ preview.summary.ok }}</div><div class="l">通过</div></div>
+            <div class="im-stat"><div class="n" style="color: var(--amber)">{{ preview.summary.warning }}</div><div class="l">警告</div></div>
+            <div class="im-stat"><div class="n" style="color: var(--red)">{{ preview.summary.error }}</div><div class="l">错误</div></div>
           </div>
         </div>
         <div class="entry-card" style="background: #fff">
-          <div class="between mb8"><b class="fs13">预校验警告 · 2</b><a class="link-more" href="#" @click.prevent>全部明细<Icon name="right" /></a></div>
-          <div class="row" style="gap: 9px; align-items: flex-start; padding: 8px 0; border-bottom: 1px dashed var(--line-2)">
-            <Icon name="warn" size="15" style="color: var(--amber); flex: 0 0 15px; margin-top: 2px" />
-            <div class="fs12 ink2">座位号 <b>A-04-08</b> 重复（G2024-0009 与 G2024-0019），将自动顺延</div>
-          </div>
-          <div class="row" style="gap: 9px; align-items: flex-start; padding: 8px 0">
-            <Icon name="warn" size="15" style="color: var(--amber); flex: 0 0 15px; margin-top: 2px" />
-            <div class="fs12 ink2">邮箱 <b>lisi@…</b> 格式存疑，建议核对后导入</div>
+          <div class="between mb8"><b class="fs13">预校验明细</b><a class="link-more" href="#" @click.prevent="preview = null">关闭<Icon name="x" /></a></div>
+          <div style="max-height: 180px; overflow: auto">
+            <div v-for="r in preview.rows" :key="r.rowNo" class="row" style="gap: 9px; align-items: flex-start; padding: 7px 0; border-bottom: 1px dashed var(--line-2)">
+              <span class="pill" :class="r.status === 'OK' ? 'green' : r.status === 'INVALID' ? 'red' : 'gold'">{{ r.status }}</span>
+              <div class="fs12 ink2"><b>{{ r.code || '—' }}</b> <span class="muted">{{ r.name }}</span><div v-if="r.message" class="muted">{{ r.message }}</div></div>
+            </div>
           </div>
           <div class="row mt12" style="gap: 8px">
-            <button class="btn sm ghost grow">取消</button>
-            <button class="btn sm gold grow" @click="toast.info('批量建档功能对接中')">确认建档</button>
+            <button class="btn sm ghost grow" @click="preview = null">取消</button>
+            <button class="btn sm gold grow" :disabled="commitBusy || !preview.summary.ok" @click="doCommit">{{ commitBusy ? '导入中…' : '确认建档' }}</button>
           </div>
         </div>
       </div>
@@ -301,6 +382,19 @@ onMounted(load);
       <template #footer>
         <button class="btn ghost" @click="confirmOpen = false">取消</button>
         <button class="btn danger" :disabled="deletingBusy" @click="doDelete">{{ deletingBusy ? '删除中…' : '确认删除' }}</button>
+      </template>
+    </Modal>
+
+    <!-- import modal -->
+    <Modal v-model="importOpen" title="批量导入名册" subtitle="粘贴 CSV，先预校验再确认建档" :width="640">
+      <div class="field">
+        <label>CSV 内容</label>
+        <textarea v-model="importText" class="input" rows="10" placeholder="编号,姓名,邮箱,座位号,学院,专业,备注&#10;G2024-0101,张三,zhangsan@demo.example,A-01-01,计算机学院,软件工程,"></textarea>
+      </div>
+      <p class="fs12 muted">首行表头可选；支持编号/姓名/邮箱/座位号/学院/专业/备注。编号重复或必填缺失会在预校验中标记。</p>
+      <template #footer>
+        <button class="btn ghost" @click="importOpen = false">取消</button>
+        <button class="btn primary" :disabled="importBusy" @click="doPreview">{{ importBusy ? '校验中…' : '预校验' }}</button>
       </template>
     </Modal>
 

@@ -86,12 +86,12 @@ public class QrService {
         return Map.of("token", token, "tokenVersion", version, "expiresAt", Times.iso(expires));
     }
 
-    public void reissue(Authz.EventInfo event, String participantId) {
+    public Map<String, Object> reissue(Authz.EventInfo event, String participantId) {
         jdbc.update("""
             UPDATE participant_qr SET status='REVOKED', revoked_at=?
             WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='ACTIVE'
             """, java.sql.Timestamp.valueOf(Times.now()), event.tenantId(), event.id(), participantId);
-        issue(event, participantId);
+        return issue(event, participantId);
     }
 
     /** Resolve scanned payload: signed token first, then raw participant code. */

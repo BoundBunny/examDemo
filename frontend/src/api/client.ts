@@ -13,6 +13,9 @@ import axios, {
 import type {
   AuditEntry,
   EventSummary,
+  ImportCommitResult,
+  ImportPreviewResult,
+  ImportRow,
   LoginResult,
   MeResult,
   Member,
@@ -213,6 +216,11 @@ export const participantApi = {
     post<{ tokenVersion: number }>(`/events/${eventId}/participants/${id}/qrcode/reissue`),
   qrUrl: (eventId: string, id: string, size = 320) =>
     `/api/events/${eventId}/participants/${id}/qrcode.png?size=${size}`,
+  importPreview: (eventId: string, rows: ImportRow[]) =>
+    post<ImportPreviewResult>(`/events/${eventId}/participants/import/preview`, { rows }),
+  importCommit: (eventId: string, rows: ImportRow[]) =>
+    post<ImportCommitResult>(`/events/${eventId}/participants/import/commit`, { rows }),
+  exportUrl: (eventId: string) => `/api/events/${eventId}/participants/export`,
 };
 
 /* ----------------------------- scan ----------------------------- */
@@ -233,12 +241,18 @@ export const stageApi = {
     post<StageQueueResult>(`/events/${eventId}/stage/queue`, body, {
       'Idempotency-Key': crypto.randomUUID(),
     }),
-  callNext: (eventId: string) => post<StageState>(`/events/${eventId}/stage/call-next`),
+  callNext: (eventId: string) =>
+    post<StageState>(`/events/${eventId}/stage/call-next`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
   complete: (eventId: string, queueId: string) =>
-    post<StageState>(`/events/${eventId}/stage/${queueId}/complete`),
-  skip: (eventId: string, queueId: string) => post<StageState>(`/events/${eventId}/stage/${queueId}/skip`),
-  resume: (eventId: string, queueId: string) => post<StageState>(`/events/${eventId}/stage/${queueId}/resume`),
-  dequeue: (eventId: string, queueId: string) => post<StageState>(`/events/${eventId}/stage/${queueId}/dequeue`),
+    post<StageState>(`/events/${eventId}/stage/${queueId}/complete`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+  skip: (eventId: string, queueId: string) =>
+    post<StageState>(`/events/${eventId}/stage/${queueId}/skip`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+  resume: (eventId: string, queueId: string) =>
+    post<StageState>(`/events/${eventId}/stage/${queueId}/resume`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+  dequeue: (eventId: string, queueId: string) =>
+    post<StageState>(`/events/${eventId}/stage/${queueId}/dequeue`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+  move: (eventId: string, queueId: string, direction: 'UP' | 'DOWN') =>
+    post<StageState>(`/events/${eventId}/stage/${queueId}/move`, { direction }, { 'Idempotency-Key': crypto.randomUUID() }),
 };
 
 /* ----------------------------- rescan requests ----------------------------- */

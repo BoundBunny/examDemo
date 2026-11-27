@@ -97,6 +97,126 @@ public class ParticipantService {
         return get(event, participantId);
     }
 
+    /** P1-01: validate a batch of roster rows without writing anything. */
+    public Map<String, Object> previewImport(Authz.EventInfo event, List<Map<String, Object>> rows) {
+        List<Map<String, Object>> results = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        int ok = 0, errors = 0, warnings = 0;
+        int index = 0;
+        for (Map<String, Object> row : rows) {
+            index++;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("rowNo", index);
+            String code = str(row.get("code"));
+            item.put("code", code);
+            item.put("name", str(row.get("name")));
+            try {
+                Input in = validate(row);
+                if (!seen.add(in.code)) {
+                    item.put("status", "DUPLICATE_IN_FILE");
+                    item.put("message", "文件内编号重复：" + in.code);
+                    errors++;
+                } else if (codeExists(event, in.code, null)) {
+                    item.put("status", "DUPLICATE_DB");
+                    item.put("message", "编号已存在：" + in.code);
+                    errors++;
+                } else {
+                    item.put("status", "OK");
+                    item.put("message", "");
+                    ok++;
+                    if (in.email == null) { item.put("warning", "邮箱为空"); warnings++; }
+                }
+            } catch (ApiException ex) {
+                item.put("status", "INVALID");
+                item.put("message", ex.getMessage());
+                item.put("fields", ex.details() == null ? Map.of() : ex.details());
+                errors++;
+            }
+            results.add(item);
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("total", rows.size());
+        summary.put("ok", ok);
+        summary.put("warning", warnings);
+        summary.put("error", errors);
+        return Map.of("rows", results, "summary", summary);
+    }
+
+    /** P1-01: commit only the valid rows; invalid rows are reported back for correction. */
+    public Map<String, Object> commitImport(Authz.EventInfo event, List<Map<String, Object>> rows) {
+        CurrentUser actor = SecurityUtils.current();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<Map<String, Object>> errors = new ArrayList<>();
+        int created = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            try {
+                Input in = validate(row);
+                if (!seen.add(in.code)) throw ApiException.badRequest("DUPLICATE_IN_FILE", "文件内编号重复：" + in.code);
+                if (codeExists(event, in.code, null)) throw ApiException.conflict("DUPLICATE_CODE", "编号已存在：" + in.code);
+                String id = Crypto.uuid7();
+                jdbc.update("""
+                    INSERT INTO participant(id,tenant_id,event_id,code,name,email,seat_no,note,college,program,created_by,updated_by)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                    """, id, event.tenantId(), event.id(), in.code, in.name, in.email, in.seatNo, in.note,
+                    in.college, in.program, actor.id(), actor.id());
+                created++;
+            } catch (ApiException ex) {
+                Map<String, Object> e = new LinkedHashMap<>();
+                e.put("rowNo", i + 1);
+                e.put("code", str(row.get("code")));
+                e.put("message", ex.getMessage());
+                errors.add(e);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("created", created);
+        out.put("skipped", errors.size());
+        out.put("errors", errors);
+        return out;
+    }
+
+    /** P1-01: download the roster as UTF-8 CSV (with BOM for Excel). */
+    public byte[] exportCsv(Authz.EventInfo event) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            SELECT code,name,email,seat_no,college,program,note,checked_in,stage_status
+            FROM participant WHERE tenant_id=? AND event_id=? AND deleted=0 ORDER BY code ASC
+            """, event.tenantId(), event.id());
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("编号,姓名,邮箱,座位号,学院,专业,备注,签到状态,舞台状态\r\n");
+        for (Map<String, Object> r : rows) {
+            sb.append(csv(r.get("code"))).append(',')
+              .append(csv(r.get("name"))).append(',')
+              .append(csv(r.get("email"))).append(',')
+              .append(csv(r.get("seat_no"))).append(',')
+              .append(csv(r.get("college"))).append(',')
+              .append(csv(r.get("program"))).append(',')
+              .append(csv(r.get("note"))).append(',')
+              .append(((Number) r.get("checked_in")).intValue() == 1 ? "已签到" : "未签到").append(',')
+              .append(csv(r.get("stage_status"))).append("\r\n");
+        }
+        return sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private boolean codeExists(Authz.EventInfo event, String code, String excludeId) {
+        String sql = "SELECT COUNT(*) FROM participant WHERE tenant_id=? AND event_id=? AND code=? AND deleted=0"
+            + (excludeId == null ? "" : " AND id<>?");
+        Object[] args = excludeId == null
+            ? new Object[]{event.tenantId(), event.id(), code}
+            : new Object[]{event.tenantId(), event.id(), code, excludeId};
+        Integer c = jdbc.queryForObject(sql, Integer.class, args);
+        return c != null && c > 0;
+    }
+
+    private static String csv(Object value) {
+        if (value == null) return "";
+        String s = String.valueOf(value);
+        if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) {
+            return "\"" + s.replace("\"", "\"\"") + "\"";
+        }
+        return s;
+    }
+
     public void delete(Authz.EventInfo event, String participantId) {
         CurrentUser actor = SecurityUtils.current();
         Map<String, Object> row = load(event, participantId);

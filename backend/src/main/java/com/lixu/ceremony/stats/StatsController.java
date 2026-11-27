@@ -57,7 +57,7 @@ public class StatsController {
         out.put("trend", trend);
 
         List<Map<String, Object>> recent = jdbc.queryForList("""
-            SELECT a.action, a.actor_name, COALESCE(p.name, a.target_id) AS participant_name,
+            SELECT a.action, a.actor_name, p.name AS participant_name,
                    a.created_at, a.outcome
             FROM audit_log a
             LEFT JOIN participant p ON p.tenant_id=a.tenant_id AND p.event_id=a.event_id AND p.id=a.participant_id
@@ -72,7 +72,8 @@ public class StatsController {
             m.put("participantName", r.get("participant_name"));
             Object ca = r.get("created_at");
             m.put("createdAt", ca instanceof Timestamp t
-                ? com.lixu.ceremony.common.Times.iso(t.toLocalDateTime()) : ca);
+                ? com.lixu.ceremony.common.Times.iso(t.toLocalDateTime())
+                : (ca instanceof java.time.LocalDateTime ldt ? com.lixu.ceremony.common.Times.iso(ldt) : ca));
             m.put("outcome", r.get("outcome"));
             recentView.add(m);
         }
@@ -87,7 +88,7 @@ public class StatsController {
         int size = Math.max(1, Math.min(limit, 50));
         List<Map<String, Object>> items = jdbc.queryForList("""
             SELECT a.id,a.created_at,a.action,a.outcome,a.result_code,a.actor_name,
-                   COALESCE(p.name, a.target_id) AS target_name, p.code AS participant_code
+                   p.name AS target_name, p.code AS participant_code
             FROM audit_log a
             LEFT JOIN participant p ON p.tenant_id=a.tenant_id AND p.event_id=a.event_id AND p.id=a.participant_id
             WHERE a.tenant_id=? AND a.event_id=?
@@ -108,7 +109,7 @@ public class StatsController {
         args.add(size);
         List<Map<String, Object>> items = jdbc.queryForList("""
             SELECT a.id,a.created_at,a.action,a.outcome,a.result_code,a.actor_name,a.role_code,a.trace_id,
-                   COALESCE(p.name,a.target_id) AS participant_name,p.code AS participant_code,a.target_type,a.detail
+                   p.name AS participant_name,p.code AS participant_code,a.target_type,a.detail
             FROM audit_log a
             LEFT JOIN participant p ON p.tenant_id=a.tenant_id AND p.event_id=a.event_id AND p.id=a.participant_id
             """ + where + " ORDER BY a.created_at DESC LIMIT ?", args.toArray());
@@ -125,7 +126,8 @@ public class StatsController {
             m.put("resultCode", r.get("result_code"));
             Object ca = r.get("created_at");
             m.put("createdAt", ca instanceof Timestamp t
-                ? com.lixu.ceremony.common.Times.iso(t.toLocalDateTime()) : ca);
+                ? com.lixu.ceremony.common.Times.iso(t.toLocalDateTime())
+                : (ca instanceof java.time.LocalDateTime ldt ? com.lixu.ceremony.common.Times.iso(ldt) : ca));
             view.add(m);
         }
         return ApiResponse.data(view);

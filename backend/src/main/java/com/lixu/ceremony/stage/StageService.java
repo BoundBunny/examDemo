@@ -214,6 +214,53 @@ public class StageService {
             });
     }
 
+    /** P1-02: move a waiting item one slot up/down, using a positive parking slot for the two-phase swap. */
+    public CommandService.Outcome move(Authz.EventInfo event, String idempotencyKey, String queueItemId, String direction) {
+        String dir = direction == null ? "" : direction.trim().toUpperCase();
+        if (!dir.equals("UP") && !dir.equals("DOWN")) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "direction 必须为 UP 或 DOWN");
+        }
+        return commands.execute(event, "STAGE_MOVE", idempotencyKey,
+            Map.of("queueItemId", queueItemId, "direction", dir),
+            cmd -> {
+                jdbc.queryForObject("SELECT id FROM event WHERE id=? FOR UPDATE", String.class, event.id());
+                List<Map<String, Object>> rows = jdbc.queryForList("""
+                    SELECT id,participant_id,queue_position FROM stage_queue
+                    WHERE tenant_id=? AND event_id=? AND id=? AND status='WAITING' AND deleted=0 FOR UPDATE
+                    """, event.tenantId(), event.id(), queueItemId);
+                if (rows.isEmpty()) throw ApiException.conflict("NOT_WAITING", "只能调整等候中的参与者");
+                long pos = ((Number) rows.get(0).get("queue_position")).longValue();
+                String participantId = String.valueOf(rows.get(0).get("participant_id"));
+                List<Map<String, Object>> nb = dir.equals("UP")
+                    ? jdbc.queryForList("""
+                        SELECT id,queue_position FROM stage_queue
+                        WHERE tenant_id=? AND event_id=? AND status='WAITING' AND deleted=0 AND queue_position<?
+                        ORDER BY queue_position DESC LIMIT 1 FOR UPDATE
+                        """, event.tenantId(), event.id(), pos)
+                    : jdbc.queryForList("""
+                        SELECT id,queue_position FROM stage_queue
+                        WHERE tenant_id=? AND event_id=? AND status='WAITING' AND deleted=0 AND queue_position>?
+                        ORDER BY queue_position ASC LIMIT 1 FOR UPDATE
+                        """, event.tenantId(), event.id(), pos);
+                if (nb.isEmpty()) return snapshotInternal(event);
+                long npos = ((Number) nb.get(0).get("queue_position")).longValue();
+                String neighbourId = String.valueOf(nb.get(0).get("id"));
+                Long parking = jdbc.queryForObject(
+                    "SELECT COALESCE(MAX(queue_position),0)+1000000 FROM stage_queue WHERE event_id=?",
+                    Long.class, event.id());
+                jdbc.update("UPDATE stage_queue SET queue_position=?, version=version+1 WHERE id=?", parking, queueItemId);
+                jdbc.update("UPDATE stage_queue SET queue_position=?, version=version+1 WHERE id=?", pos, neighbourId);
+                jdbc.update("UPDATE stage_queue SET queue_position=?, version=version+1 WHERE id=?", npos, queueItemId);
+                Timestamp now = Timestamp.valueOf(Times.now());
+                bumpVersions(event.id(), true, false, now);
+                audit.success(event, "STAGE_MOVE", "PARTICIPANT", participantId, participantId, "OK",
+                    Map.of("direction", dir, "from", pos, "to", npos));
+                outbox.append(event, cmd.id(), "STAGE_QUEUE", queueItemId, npos, "event.stage.changed",
+                    "event.stage.changed", Map.of("participantId", participantId, "action", "MOVE"));
+                return snapshotInternal(event);
+            });
+    }
+
     private void bumpVersions(String eventId, boolean queue, boolean stage, Timestamp now) {
         jdbc.update("""
             UPDATE event SET queue_version=queue_version+?, stage_version=stage_version+?, state_version=state_version+1,
