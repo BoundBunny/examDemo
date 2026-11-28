@@ -19,10 +19,12 @@ import java.util.Map;
 public class EventController {
     private final JdbcTemplate jdbc;
     private final Authz authz;
+    private final StaffService staff;
 
-    public EventController(JdbcTemplate jdbc, Authz authz) {
+    public EventController(JdbcTemplate jdbc, Authz authz, StaffService staff) {
         this.jdbc = jdbc;
         this.authz = authz;
+        this.staff = staff;
     }
 
     @GetMapping("/me/events")
@@ -107,6 +109,24 @@ public class EventController {
     }
 
     public record MemberRequest(String userId, String roleCode) {}
+    public record StaffCreateRequest(String displayName, String username, String password, String roleCode) {}
+
+    @GetMapping("/events/{eventId}/members/candidates")
+    public ResponseEntity<Object> memberCandidates(@PathVariable String eventId,
+                                                   @RequestParam(defaultValue = "") String search) {
+        return ResponseEntity.ok(ApiResponse.data(staff.candidates(eventId, search)));
+    }
+
+    @GetMapping("/events/{eventId}/staff")
+    public ResponseEntity<Object> tenantStaff(@PathVariable String eventId) {
+        return ResponseEntity.ok(ApiResponse.data(staff.tenantStaff(eventId)));
+    }
+
+    @PostMapping("/events/{eventId}/members/staff")
+    public ResponseEntity<Object> createStaff(@PathVariable String eventId, @RequestBody StaffCreateRequest req) {
+        Map<String, Object> result = staff.createStaff(eventId, req.displayName(), req.username(), req.password(), req.roleCode());
+        return ResponseEntity.status(201).body(ApiResponse.data(result));
+    }
 
     @PostMapping("/events/{eventId}/members")
     public ResponseEntity<Object> addMember(@PathVariable String eventId, @RequestBody MemberRequest req) {

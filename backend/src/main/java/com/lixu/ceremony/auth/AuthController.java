@@ -23,6 +23,7 @@ public class AuthController {
     public AuthController(AuthService authService) { this.authService = authService; }
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password, String tenantCode) {}
+    public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank String newPassword) {}
 
     @PostMapping("/login")
     public ResponseEntity<Object> login(@Valid @RequestBody LoginRequest req, HttpServletRequest request, HttpServletResponse response) {
@@ -59,6 +60,14 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<Object> logout(@CookieValue(value = RT_COOKIE, required = false) String refreshToken, HttpServletResponse response) {
         authService.logout(refreshToken);
+        response.addHeader(HttpHeaders.SET_COOKIE, clearCookie(RT_COOKIE, "/api/auth").toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, clearCookie(CSRF_COOKIE, "/").toString());
+        return ResponseEntity.ok(ApiResponse.data(Map.of("ok", true)));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<Object> changePassword(@Valid @RequestBody ChangePasswordRequest req, HttpServletResponse response) {
+        authService.changePassword(SecurityUtils.current(), req.currentPassword(), req.newPassword());
         response.addHeader(HttpHeaders.SET_COOKIE, clearCookie(RT_COOKIE, "/api/auth").toString());
         response.addHeader(HttpHeaders.SET_COOKIE, clearCookie(CSRF_COOKIE, "/").toString());
         return ResponseEntity.ok(ApiResponse.data(Map.of("ok", true)));

@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import AppShell from '../components/AppShell.vue';
 import StatusPill from '../components/StatusPill.vue';
 import Icon from '../components/Icon.vue';
+import Modal from '../components/Modal.vue';
 import ChartDonut from '../components/ChartDonut.vue';
 import { tenantApi } from '../api/client';
-import type { Tenant } from '../api/types';
-import { toastError } from '../composables/toast';
+import type { PlatformAuditEntry, Tenant, TenantAdmin, TenantAdminResult } from '../api/types';
+import { toast, toastError } from '../composables/toast';
 import { fmtDate } from '../utils/format';
 
 const tenants = ref<Tenant[]>([]);
@@ -22,13 +23,12 @@ const filtered = computed(() => {
   return tenants.value.filter((t) => t.name.toLowerCase().includes(q) || t.code.toLowerCase().includes(q));
 });
 
-const stats = computed(() => {
-  const total = tenants.value.length;
-  const active = tenants.value.filter((t) => t.status === 'ACTIVE').length;
-  const events = tenants.value.reduce((s, t) => s + (t.eventCount || 0), 0);
-  const users = tenants.value.reduce((s, t) => s + (t.userCount || 0), 0);
-  return { total, active, events, users };
-});
+const stats = computed(() => ({
+  total: tenants.value.length,
+  active: tenants.value.filter((t) => t.status === 'ACTIVE').length,
+  events: tenants.value.reduce((s, t) => s + (t.eventCount || 0), 0),
+  users: tenants.value.reduce((s, t) => s + (t.userCount || 0), 0),
+}));
 
 const planDistribution = computed(() => {
   const palette: Record<string, string> = { ENTERPRISE: '#C9A463', PRO: '#3B5878', BASIC: '#9AA7AE', FREE: '#C7C1B5' };
@@ -52,6 +52,103 @@ async function load() {
   }
 }
 
+/* ------------------------------- create tenant ------------------------------ */
+const showCreate = ref(false);
+const creating = ref(false);
+const createForm = reactive({
+  code: '', name: '', contactName: '', contactEmail: '', contactPhone: '', plan: 'STANDARD',
+  adminUsername: '', adminDisplayName: '', adminPassword: '',
+});
+const createdCredential = ref<TenantAdminResult | null>(null);
+
+function openCreate() {
+  Object.assign(createForm, {
+    code: '', name: '', contactName: '', contactEmail: '', contactPhone: '', plan: 'STANDARD',
+    adminUsername: '', adminDisplayName: '', adminPassword: '',
+  });
+  createdCredential.value = null;
+  showCreate.value = true;
+}
+
+async function submitTenant() {
+  if (!createForm.code.trim() || !createForm.name.trim()) { toast.warn('请填写院校编码与名称'); return; }
+  creating.value = true;
+  try {
+    const tenant = await tenantApi.create({
+      code: createForm.code.trim(), name: createForm.name.trim(),
+      contactName: createForm.contactName || undefined, contactEmail: createForm.contactEmail || undefined,
+      contactPhone: createForm.contactPhone || undefined, plan: createForm.plan,
+    });
+    if (createForm.adminUsername.trim() || createForm.adminDisplayName.trim() || createForm.adminPassword) {
+      const admin = await tenantApi.createAdmin(tenant.id, {
+        username: createForm.adminUsername.trim() || undefined,
+        displayName: createForm.adminDisplayName.trim() || undefined,
+        password: createForm.adminPassword || undefined,
+      });
+      createdCredential.value = admin;
+      toast.success('租户与租户管理员已创建');
+    } else {
+      toast.success('租户已创建');
+      showCreate.value = false;
+    }
+    await load();
+  } catch (e) {
+    toastError(e);
+  } finally {
+    creating.value = false;
+  }
+}
+
+/* ---------------------------- tenant administrators ------------------------- */
+const adminTarget = ref<Tenant | null>(null);
+const admins = ref<TenantAdmin[]>([]);
+const adminLoading = ref(false);
+const adminForm = reactive({ username: '', displayName: '', password: '' });
+const adminSaving = ref(false);
+const lastAdminCredential = ref<TenantAdminResult | null>(null);
+
+async function openAdmins(t: Tenant) {
+  adminTarget.value = t;
+  lastAdminCredential.value = null;
+  Object.assign(adminForm, { username: '', displayName: '', password: '' });
+  await loadAdmins();
+}
+async function loadAdmins() {
+  if (!adminTarget.value) return;
+  adminLoading.value = true;
+  try { admins.value = await tenantApi.admins(adminTarget.value.id); }
+  catch (e) { admins.value = []; toastError(e); }
+  finally { adminLoading.value = false; }
+}
+async function submitAdmin() {
+  if (!adminTarget.value) return;
+  adminSaving.value = true;
+  try {
+    lastAdminCredential.value = await tenantApi.createAdmin(adminTarget.value.id, {
+      username: adminForm.username.trim() || undefined,
+      displayName: adminForm.displayName.trim() || undefined,
+      password: adminForm.password || undefined,
+    });
+    Object.assign(adminForm, { username: '', displayName: '', password: '' });
+    toast.success('租户管理员已创建');
+    await loadAdmins();
+    await load();
+  } catch (e) { toastError(e); }
+  finally { adminSaving.value = false; }
+}
+
+/* --------------------------------- platform audit --------------------------- */
+const showAudit = ref(false);
+const auditRows = ref<PlatformAuditEntry[]>([]);
+const auditLoading = ref(false);
+async function openAudit() {
+  showAudit.value = true;
+  auditLoading.value = true;
+  try { auditRows.value = await tenantApi.audit(100); }
+  catch (e) { auditRows.value = []; toastError(e); }
+  finally { auditLoading.value = false; }
+}
+
 onMounted(load);
 </script>
 
@@ -62,31 +159,19 @@ onMounted(load);
         <div>
           <div class="eyebrow">Platform · 租户管理</div>
           <h2>租户管理</h2>
-          <p>查看与管理平台上的全部院校租户及其使用情况。</p>
+          <p>平台负责创建院校租户、指定租户管理员，并审视平台级变更；不直接介入活动现场业务。</p>
         </div>
         <div class="head-actions">
-          <button class="btn ghost"><Icon name="shield" />平台审计</button>
-          <button class="btn gold"><Icon name="plus" />新建租户</button>
+          <button class="btn ghost" @click="openAudit"><Icon name="shield" />平台审计</button>
+          <button class="btn gold" @click="openCreate"><Icon name="plus" />新建租户</button>
         </div>
       </div>
 
       <div class="grid g4">
-        <div class="card pad stat-card">
-          <div class="fs12 muted">租户总数</div>
-          <div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.total }}</div>
-        </div>
-        <div class="card pad stat-card">
-          <div class="fs12 muted">活跃租户</div>
-          <div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.active }}</div>
-        </div>
-        <div class="card pad stat-card">
-          <div class="fs12 muted">活动总数</div>
-          <div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.events }}</div>
-        </div>
-        <div class="card pad stat-card">
-          <div class="fs12 muted">参与者总数</div>
-          <div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.users }}</div>
-        </div>
+        <div class="card pad stat-card"><div class="fs12 muted">租户总数</div><div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.total }}</div></div>
+        <div class="card pad stat-card"><div class="fs12 muted">活跃租户</div><div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.active }}</div></div>
+        <div class="card pad stat-card"><div class="fs12 muted">活动总数</div><div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.events }}</div></div>
+        <div class="card pad stat-card"><div class="fs12 muted">账户总数</div><div class="serif-num" style="font-size: 30px; margin-top: 6px">{{ stats.users }}</div></div>
       </div>
 
       <div class="grid mt24" style="grid-template-columns: 1.9fr 1fr; align-items: start">
@@ -98,24 +183,30 @@ onMounted(load);
           <div class="table-wrap">
             <table class="tbl">
               <thead>
-                <tr><th>租户</th><th>方案</th><th>活动</th><th>用户</th><th>有效期</th><th>状态</th></tr>
+                <tr><th>租户</th><th>方案</th><th>租户管理员</th><th>活动 / 账户</th><th>有效期</th><th>状态</th><th style="text-align: right">操作</th></tr>
               </thead>
               <tbody>
                 <tr v-for="t in filtered" :key="t.id">
                   <td>
                     <div class="tname">
                       <span class="tlogo">{{ t.name.slice(0, 1) }}</span>
-                      <div><div class="nm">{{ t.name }}</div><div class="sub">{{ t.code }} · {{ t.contactName }}</div></div>
+                      <div><div class="nm">{{ t.name }}</div><div class="sub">{{ t.code }} · {{ t.contactName || '未填联系人' }}</div></div>
                     </div>
                   </td>
                   <td><span class="pill" :class="planTone[t.plan] || 'gray'">{{ planLabel[t.plan] || t.plan }}</span></td>
-                  <td class="num">{{ t.eventCount }}</td>
-                  <td class="num">{{ t.userCount }}</td>
+                  <td class="fs13">
+                    <template v-if="t.adminUsername"><b>{{ t.adminDisplayName || '管理员' }}</b><div class="sub">@{{ t.adminUsername }}</div></template>
+                    <span v-else class="muted">未设置</span>
+                  </td>
+                  <td class="fs13 muted">{{ t.eventCount }} 活动 · {{ t.userCount }} 账户</td>
                   <td class="fs13 muted">{{ fmtDate(t.expiresAt) }}</td>
                   <td><StatusPill :status="t.status" /></td>
+                  <td style="text-align: right">
+                    <button class="btn ghost sm" @click="openAdmins(t)"><Icon name="shield" />管理员</button>
+                  </td>
                 </tr>
                 <tr v-if="!filtered.length">
-                  <td colspan="6" class="fs13 muted" style="text-align: center; padding: 36px 0">{{ loading ? '加载中…' : '暂无租户数据' }}</td>
+                  <td colspan="7" class="fs13 muted" style="text-align: center; padding: 36px 0">{{ loading ? '加载中…' : '暂无租户数据' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -133,46 +224,107 @@ onMounted(load);
             </div>
           </div>
           <div class="card pad">
-            <div class="sec-head" style="margin-bottom: 12px"><div class="sec-title">近期平台事件</div></div>
-            <div class="feed">
-              <div class="feed-item"><div class="f-body"><b>新增租户</b><p>明德书院 · 基础版</p></div><span class="f-time">今天</span></div>
-              <div class="feed-item"><div class="f-body"><b>方案升级</b><p>展望未来学院 · 旗舰版</p></div><span class="f-time">昨天</span></div>
-              <div class="feed-item"><div class="f-body"><b>配额告警</b><p>某租户参与者接近上限</p></div><span class="f-time">2 天前</span></div>
+            <div class="sec-head" style="margin-bottom: 12px"><div class="sec-title">平台边界</div></div>
+            <div class="fs13 muted" style="line-height: 1.8">
+              平台管理员（PLATFORM_ADMIN）只负责租户与租户管理员；<br />
+              学生账号、成员与活动角色由租户管理员管理；<br />
+              平台审计记录租户创建、管理员创建等平台级动作。
             </div>
           </div>
         </div>
       </div>
     </main>
+
+    <Modal v-model="showCreate" title="新建租户" subtitle="同时可创建首位租户管理员" wide>
+      <div class="grid g2">
+        <div class="field"><label>院校编码 *</label><input v-model="createForm.code" class="input" placeholder="如 pku" /></div>
+        <div class="field"><label>院校名称 *</label><input v-model="createForm.name" class="input" placeholder="如 北京大学" /></div>
+        <div class="field"><label>联系人</label><input v-model="createForm.contactName" class="input" /></div>
+        <div class="field"><label>联系电话</label><input v-model="createForm.contactPhone" class="input" /></div>
+        <div class="field"><label>联系邮箱</label><input v-model="createForm.contactEmail" class="input" /></div>
+        <div class="field"><label>套餐</label>
+          <select v-model="createForm.plan" class="input">
+            <option value="STANDARD">标准版</option><option value="PRO">专业版</option><option value="ENTERPRISE">旗舰版</option>
+          </select>
+        </div>
+      </div>
+      <div class="divider">首位租户管理员（可留空，之后再建）</div>
+      <div class="grid g2">
+        <div class="field"><label>管理员姓名</label><input v-model="createForm.adminDisplayName" class="input" placeholder="如 张主任" /></div>
+        <div class="field"><label>登录名</label><input v-model="createForm.adminUsername" class="input" placeholder="留空自动生成 admin@院校编码" /></div>
+      </div>
+      <div class="field"><label>初始密码</label><input v-model="createForm.adminPassword" class="input" type="password" placeholder="留空自动生成，仅创建后显示一次" /></div>
+
+      <div v-if="createdCredential" class="result-banner success" style="margin-top: 12px">
+        <div>
+          <b>管理员账号已创建，请立即保存</b>
+          <div class="fs13" style="margin-top: 6px">登录名：<b>{{ createdCredential.username }}</b> · 初始密码：<b>{{ createdCredential.password }}</b></div>
+          <div class="fs12 muted" style="margin-top: 4px">首次登录后必须修改密码。</div>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn ghost" @click="showCreate = false">{{ createdCredential ? '关闭' : '取消' }}</button>
+        <button v-if="!createdCredential" class="btn gold" :disabled="creating" @click="submitTenant">{{ creating ? '创建中…' : '创建租户' }}</button>
+      </template>
+    </Modal>
+
+    <Modal v-model="showAudit" title="平台审计" subtitle="租户与管理员变更记录" wide>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr><th>时间</th><th>动作</th><th>租户</th><th>操作人</th><th>结果</th></tr></thead>
+          <tbody>
+            <tr v-for="a in auditRows" :key="a.id">
+              <td class="fs13 muted">{{ fmtDate(a.createdAt) }}</td>
+              <td class="fs13">{{ a.action }}</td>
+              <td class="fs13">{{ a.tenantName || '—' }}</td>
+              <td class="fs13">{{ a.actorName }}</td>
+              <td class="fs13">{{ a.outcome === 'SUCCESS' ? '成功' : a.outcome }}</td>
+            </tr>
+            <tr v-if="!auditRows.length"><td colspan="5" class="fs13 muted" style="text-align:center;padding:28px">{{ auditLoading ? '加载中…' : '暂无审计记录' }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </Modal>
+
+    <Modal :model-value="!!adminTarget" title="租户管理员" :subtitle="adminTarget ? `${adminTarget.name} · 账号管理` : ''" wide @update:model-value="(v:boolean) => { if (!v) adminTarget = null }">
+      <div v-if="lastAdminCredential" class="result-banner success" style="margin-bottom: 14px">
+        <div><b>新管理员账号（仅显示一次）</b>
+          <div class="fs13" style="margin-top: 6px">登录名：<b>{{ lastAdminCredential.username }}</b> · 初始密码：<b>{{ lastAdminCredential.password }}</b></div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr><th>管理员</th><th>登录名</th><th>状态</th><th>最近登录</th></tr></thead>
+          <tbody>
+            <tr v-for="a in admins" :key="a.id">
+              <td class="fs13">{{ a.displayName }}</td>
+              <td class="fs13">@{{ a.username }}</td>
+              <td><StatusPill :status="a.status === 1 ? 'ENABLED' : 'DISABLED'" /></td>
+              <td class="fs13 muted">{{ fmtDate(a.lastLoginAt) }}</td>
+            </tr>
+            <tr v-if="!admins.length"><td colspan="4" class="fs13 muted" style="text-align:center;padding:24px">{{ adminLoading ? '加载中…' : '尚未创建租户管理员' }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="divider">新增租户管理员</div>
+      <div class="grid g2">
+        <div class="field"><label>姓名</label><input v-model="adminForm.displayName" class="input" placeholder="如 李主任" /></div>
+        <div class="field"><label>登录名</label><input v-model="adminForm.username" class="input" placeholder="留空自动生成" /></div>
+      </div>
+      <div class="field"><label>初始密码</label><input v-model="adminForm.password" class="input" type="password" placeholder="留空自动生成" /></div>
+      <template #footer>
+        <button class="btn ghost" @click="adminTarget = null">关闭</button>
+        <button class="btn gold" :disabled="adminSaving" @click="submitAdmin">{{ adminSaving ? '创建中…' : '创建管理员' }}</button>
+      </template>
+    </Modal>
   </AppShell>
 </template>
 
 <style scoped>
-.stat-card {
-  background: #fff;
-}
-.tname {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.tlogo {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, #c9a463, #a98a4f);
-  color: #fff;
-  font-family: var(--serif);
-  font-size: 18px;
-  flex: 0 0 36px;
-}
-.tname .nm {
-  font-weight: 600;
-}
-.tname .sub {
-  font-size: 11.5px;
-  color: var(--muted);
-  margin-top: 2px;
-}
+.stat-card { background: #fff; }
+.tname { display: flex; align-items: center; gap: 12px; }
+.tlogo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #c9a463, #a98a4f); color: #fff; font-family: var(--serif); font-size: 18px; flex: 0 0 36px; }
+.tname .nm { font-weight: 600; }
+.tname .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.divider { margin: 18px 0 14px; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
 </style>

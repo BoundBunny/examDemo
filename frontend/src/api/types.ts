@@ -61,6 +61,7 @@ export interface User {
   sysRole: SysRole;
   tenantId?: string;
   tenantName?: string;
+  mustChangePassword?: boolean;
 }
 
 export interface LoginResult {
@@ -111,6 +112,83 @@ export interface Tenant {
   expiresAt: string;
   userCount: number;
   eventCount: number;
+  adminUsername?: string | null;
+  adminDisplayName?: string | null;
+  adminStatus?: number | null;
+}
+
+export interface TenantInput {
+  code: string;
+  name: string;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  plan?: string;
+  expiresAt?: string | null;
+}
+
+export interface TenantAdmin {
+  id: string;
+  username: string;
+  displayName: string;
+  status: number;
+  lastLoginAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface TenantAdminResult {
+  userId: string;
+  tenantId: string;
+  username: string;
+  displayName: string;
+  password: string;
+  generatedPassword: boolean;
+  mustChangePassword: boolean;
+}
+
+export interface PlatformAuditEntry {
+  id: string;
+  scopeKind: string;
+  tenantId?: string | null;
+  tenantName?: string | null;
+  actorName: string;
+  roleCode?: string;
+  action: string;
+  targetType?: string;
+  outcome?: string;
+  resultCode?: string;
+  detail?: string;
+  createdAt: string;
+}
+
+export interface StaffCandidate {
+  userId: string;
+  username: string;
+  displayName: string;
+  status: number;
+  roles: string[];
+}
+
+export interface StaffCreateResult {
+  userId: string;
+  username: string;
+  displayName: string;
+  password: string;
+  generatedPassword: boolean;
+  roleCode: string;
+  mustChangePassword: boolean;
+}
+
+export interface StudentAccountRow {
+  participantId: string;
+  code: string;
+  name: string;
+  userId: string;
+  username: string;
+  status: number;
+  mustChangePassword: boolean;
+  lastLoginAt?: string | null;
+  issuedAt?: string | null;
 }
 
 export interface TrendPoint {

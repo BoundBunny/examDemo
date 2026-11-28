@@ -100,6 +100,12 @@ const routes: RouteRecordRaw[] = [
     meta: { navKey: 'members', title: '成员与权限' },
   },
   {
+    path: '/events/:eventId/student-accounts',
+    name: 'student-accounts',
+    component: () => import('../views/StudentAccountsView.vue'),
+    meta: { navKey: 'student-accounts', title: '学生账号' },
+  },
+  {
     path: '/events/:eventId/audit',
     name: 'audit',
     component: () => import('../views/AuditView.vue'),

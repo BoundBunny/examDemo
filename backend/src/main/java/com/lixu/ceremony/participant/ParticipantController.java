@@ -3,9 +3,11 @@ package com.lixu.ceremony.participant;
 import com.lixu.ceremony.common.ApiResponse;
 import com.lixu.ceremony.common.AuditService;
 import com.lixu.ceremony.event.Authz;
+import com.lixu.ceremony.student.StudentAccountService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,9 +22,12 @@ public class ParticipantController {
     private final ParticipantService participants;
     private final QrService qr;
     private final AuditService audit;
+    private final StudentAccountService studentAccounts;
 
-    public ParticipantController(Authz authz, ParticipantService participants, QrService qr, AuditService audit) {
+    public ParticipantController(Authz authz, ParticipantService participants, QrService qr, AuditService audit,
+                                 StudentAccountService studentAccounts) {
         this.authz = authz; this.participants = participants; this.qr = qr; this.audit = audit;
+        this.studentAccounts = studentAccounts;
     }
 
     @GetMapping("/participants")
@@ -68,11 +73,20 @@ public class ParticipantController {
     }
 
     @PostMapping("/participants")
+    @Transactional
     public ResponseEntity<Map<String, Object>> create(@PathVariable String eventId, @RequestBody Map<String, Object> body) {
         Authz.EventInfo e = authz.requireTenantAdmin(eventId);
         Map<String, Object> view = participants.create(e, body);
-        audit.success(e, "PARTICIPANT_CREATED", "PARTICIPANT", String.valueOf(view.get("id")),
-            String.valueOf(view.get("id")), "OK", Map.of("code", view.get("code")));
+        String participantId = String.valueOf(view.get("id"));
+        boolean withAccount = Boolean.TRUE.equals(body.get("createStudentAccount"))
+                || "true".equals(String.valueOf(body.get("createStudentAccount")));
+        if (withAccount) {
+            Object pw = body.get("studentPassword");
+            String password = pw == null ? null : String.valueOf(pw);
+            view.put("studentCredential", studentAccounts.issueForNewParticipant(e, participantId, password));
+        }
+        audit.success(e, "PARTICIPANT_CREATED", "PARTICIPANT", participantId, participantId, "OK",
+                Map.of("code", view.get("code"), "studentAccount", withAccount));
         return ResponseEntity.status(201).body(ApiResponse.data(view));
     }
 

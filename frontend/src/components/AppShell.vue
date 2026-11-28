@@ -2,7 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './Icon.vue';
+import Modal from './Modal.vue';
+import { authApi } from '../api/client';
 import { authState, logout, roleHome } from '../stores/auth';
+import { toast, toastError } from '../composables/toast';
 import { eventState, selectEvent, syncEventList } from '../stores/events';
 
 const props = withDefaults(defineProps<{ crumb?: string; activeKey?: string }>(), { crumb: '' });
@@ -63,6 +66,7 @@ const navGroups = computed<NavGroup[]>(() => {
     items: [
       { key: 'approvals', label: '重扫审批', ic: 'shield', badge: '2', badgeCls: 'red', to: () => ev('/approvals') },
       { key: 'qr-print', label: '二维码与补发', ic: 'qr', to: () => ev('/qr-print') },
+      { key: 'student-accounts', label: '学生账号', ic: 'users', to: () => ev('/student-accounts') },
       { key: 'members', label: '成员与权限', ic: 'user', to: () => ev('/members') },
       { key: 'audit', label: '审计日志', ic: 'history', to: () => ev('/audit') },
     ],
@@ -80,6 +84,7 @@ const roleLabel = computed(() => {
     ENTRY_STAFF: '签到工作人员',
     STAGE_STAFF: '舞台工作人员',
     DISPLAY: '大屏设备',
+    STUDENT: '学生',
   };
   return map[authState.user?.sysRole || ''] || authState.user?.sysRole || '';
 });
@@ -121,8 +126,41 @@ watch(
   },
 );
 
+const pwdOpen = ref(false);
+const pwdCurrent = ref('');
+const pwdNew = ref('');
+const pwdConfirm = ref('');
+const pwdError = ref('');
+const pwdSaving = ref(false);
+
+function openPassword() {
+  pwdCurrent.value = '';
+  pwdNew.value = '';
+  pwdConfirm.value = '';
+  pwdError.value = '';
+  pwdOpen.value = true;
+}
+
+async function submitPassword() {
+  pwdError.value = '';
+  if (pwdNew.value.length < 8 || pwdNew.value.length > 72) { pwdError.value = '新密码需为 8-72 位'; return; }
+  if (pwdNew.value !== pwdConfirm.value) { pwdError.value = '两次输入的新密码不一致'; return; }
+  pwdSaving.value = true;
+  try {
+    await authApi.changePassword(pwdCurrent.value, pwdNew.value);
+    if (authState.user) authState.user.mustChangePassword = false;
+    toast.success('密码已修改');
+    pwdOpen.value = false;
+  } catch (e) {
+    pwdError.value = (e as { message?: string })?.message || '修改失败';
+  } finally {
+    pwdSaving.value = false;
+  }
+}
+
 onMounted(() => {
   syncEventList(authState.events);
+  if (authState.user?.mustChangePassword) pwdOpen.value = true;
 });
 </script>
 
@@ -203,6 +241,7 @@ onMounted(() => {
             <Icon name="down" />
             <div v-if="userMenu" class="user-menu" @click.stop>
               <router-link :to="roleHome(authState.user?.sysRole)" class="um-item"><Icon name="user" />个人工作台</router-link>
+              <button class="um-item" @click="openPassword"><Icon name="shield" />修改密码</button>
               <button class="um-item danger" @click="doLogout"><Icon name="logout" />退出登录</button>
             </div>
           </div>
@@ -213,6 +252,17 @@ onMounted(() => {
         <slot />
       </main>
     </div>
+
+    <Modal v-model="pwdOpen" title="修改密码" subtitle="首次登录或重置密码后需修改">
+      <div v-if="pwdError" class="result-banner danger">{{ pwdError }}</div>
+      <div class="field"><label>当前密码</label><input v-model="pwdCurrent" class="input" type="password" autocomplete="current-password" /></div>
+      <div class="field"><label>新密码（8-72 位）</label><input v-model="pwdNew" class="input" type="password" autocomplete="new-password" /></div>
+      <div class="field"><label>确认新密码</label><input v-model="pwdConfirm" class="input" type="password" autocomplete="new-password" /></div>
+      <template #footer>
+        <button class="btn ghost" @click="pwdOpen = false">稍后</button>
+        <button class="btn gold" :disabled="pwdSaving" @click="submitPassword">{{ pwdSaving ? '提交中…' : '确认修改' }}</button>
+      </template>
+    </Modal>
   </div>
 </template>
 

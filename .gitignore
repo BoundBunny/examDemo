@@ -36,6 +36,7 @@ backups/
 
 # ---- generated ----
 frontend/coverage/
+frontend/tsconfig.tsbuildinfo
 backend/target/
 test-results/
 playwright-report/

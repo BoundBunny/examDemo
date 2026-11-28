@@ -225,6 +225,7 @@ public class ParticipantService {
         return s;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void delete(Authz.EventInfo event, String participantId) {
         CurrentUser actor = SecurityUtils.current();
         Map<String, Object> row = load(event, participantId);
@@ -239,6 +240,15 @@ public class ParticipantService {
         jdbc.update("""
             UPDATE participant_qr SET status='REVOKED', revoked_at=?
             WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='ACTIVE'
+            """, Timestamp.valueOf(LocalDateTime.now(java.time.ZoneOffset.UTC)),
+            event.tenantId(), event.id(), participantId);
+        jdbc.update("""
+            UPDATE sys_user SET status=0
+            WHERE tenant_id=? AND id IN (SELECT user_id FROM student_participant WHERE tenant_id=? AND event_id=? AND participant_id=?)
+            """, event.tenantId(), event.tenantId(), event.id(), participantId);
+        jdbc.update("""
+            UPDATE sys_refresh_token SET revoked=1, revoked_at=?
+            WHERE revoked=0 AND user_id IN (SELECT user_id FROM student_participant WHERE tenant_id=? AND event_id=? AND participant_id=?)
             """, Timestamp.valueOf(LocalDateTime.now(java.time.ZoneOffset.UTC)),
             event.tenantId(), event.id(), participantId);
     }

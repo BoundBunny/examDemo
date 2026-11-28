@@ -29,7 +29,7 @@ examDemo2/
 │  │  ├─ stats/             看板、动态、审计
 │  │  ├─ student/           学生账号发放、学生本人二维码与状态
 │  │  └─ realtime/          Outbox、RabbitMQ、WebSocket/STOMP
-│  └─ src/main/resources/db/migration/  # V1 基线 17 表 + V2 学生账号
+│  └─ src/main/resources/db/migration/  # V1 基线 + V2 学生账号 + V3 账号生命周期
 ├─ frontend/                Vue3 + TS 前端（17 视图 / 18 路由）
 ├─ ui/                      高保真静态原型（设计参考）
 ├─ docs/                    00~05 设计文档
@@ -84,13 +84,22 @@ npm run dev
 演示活动：`2026 届毕业典礼`（24 位参与者，12 人已签到，1 人上台中，4 人等待）。
 学生账号无需预置：在「参与者与名册」页点击「发放学生账号」，系统会为未发放者生成账号与一次性初始密码。
 
+### 平台与账号管理链路
+
+- **平台管理员**（`platform`）只负责平台级治理：新建租户、创建/查看租户管理员、查看平台审计；平台管理员不直接操作任何租户的现场签到/舞台业务。
+- **租户管理员**（`admin`）负责本租户：活动与名册、二维码、成员与活动角色、学生账号发放与生命周期、审批与审计。
+- **租户员工**由租户管理员在「成员与权限」中创建或从已有员工中选择，再授予本活动的 `ENTRY_STAFF` / `QUEUE_STAFF` / `STAGE_STAFF` 角色；每次只对当前活动生效，可单独移除。
+- **学生账号**由租户管理员发放和管理；学生在 `/student/login` 使用院校编码 + 账号 + 初始密码登录，首次登录后必须修改密码。
+
 ## 已实现能力（P0）
 
 - 登录与鉴权：Access Token + HttpOnly Refresh Token 轮换、CSRF 校验、BCrypt 密码。
 - 多租户/活动授权：平台管理员、租户管理员、现场角色（签到/队列/舞台）分层校验。
 - 参与者管理：新增、编辑、搜索、状态筛选、软删除、二维码 PNG 生成与补发。
 - 名册批量导入 / 导出（P1-01）：CSV 粘贴预校验（OK / 文件内重复 / 库内重复 / 校验失败）→ 确认建档，支持 UTF-8 BOM CSV 导出（含学生账号列）。
-- 学生账号：租户管理员可在参与者名录为单个或全部未发账号的参与者批量发放学生账号；初始密码仅在发放结果中出现一次，可复制或下载 CSV 随名册一并发送；学生登录 `/student/login` 后只能查看本人二维码与典礼状态。
+- 平台租户治理：平台管理员创建租户与首位租户管理员（一次性密码）、查看租户管理员、查看平台审计。
+- 成员与权限：租户管理员从已有员工中选择或新建工作人员账号，授予 ENTRY_STAFF / QUEUE_STAFF / STAGE_STAFF；DISPLAY 是设备凭证，不作为用户角色；TENANT_ADMIN 权限由租户归属隐式获得。
+- 学生账号：租户管理员可在参与者名录为单个或全部未发账号的参与者批量发放学生账号；支持按角色查看学生账号、重置密码、启用/停用；初始密码仅在发放/重置结果中出现一次；学生首次登录必须修改密码；删除参与者会同步停用其学生账号。
 - 扫码签到：二维码/手动编号查询、确认签到、防重复签到、记录操作人与时间。
 - 舞台队列：首次入队、按服务端位置排队、呼叫下一位、完成、跳过/恢复、移出队列、队列上移/下移（P1-02 move，两阶段停车位交换、版本与审计）。
 - 实时大屏：`stage.current` 完整快照，WebSocket/STOMP + 轮询核对；公开只读。
@@ -147,6 +156,12 @@ P1 后续可继续补：导入失败行修正重提、批量原码 PDF 打印、
 - `GET /api/student/events/{eventId}/qrcode.png`：只读返回本人的现有有效二维码，不会隐式发新码或补码。
 - `GET/POST /api/events/{eventId}/participants/{participantId}/student-account`：仅租户管理员查询/发放；POST 需要 `Idempotency-Key`，请求为 `{ "username": "...", "password": "..." }`。
 - `POST /api/events/{eventId}/participants/student-accounts/bulk`：仅租户管理员批量发放；请求 `{ "participantIds": [] }`（空数组表示全部未发放者），响应一次性返回账号与初始密码、已有账号数及跳过原因。
+- `GET /api/events/{eventId}/student-accounts`：仅租户管理员查看学生账号列表（支持搜索与分页，不返回密码）。
+- `POST /api/events/{eventId}/student-accounts/{participantId}/reset-password`：仅租户管理员重置学生密码；请求 `{ "password": "可选，留空自动生成" }`，响应一次性返回新密码。
+- `POST /api/events/{eventId}/student-accounts/{participantId}/disable|enable`：仅租户管理员停用/启用学生账号。
+- `POST /api/auth/change-password`：登录用户修改自己的密码；学生首次登录强制修改。
+- `POST /api/platform/tenants`、`POST /api/platform/tenants/{tenantId}/admins`：仅平台管理员创建租户与租户管理员（响应一次性返回初始密码）。
+- `GET /api/events/{eventId}/members/candidates`、`POST /api/events/{eventId}/members/staff`：租户管理员搜索已有员工或创建工作人员账号，再分配活动角色。
 
 使用增量 Flyway `V2__student_accounts.sql`，新增 STUDENT 角色及学生账号—参与者绑定表，不改写已应用的 V1 或现有学生的签到/队列记录。后端启动会执行迁移；已运行的旧进程需要重新启动才加载新接口和角色。学生 JWT 不授予后台权限；后端从当前身份解析参与者绑定，忽略任何试图替换本人身份的客户端参数。二维码/状态响应 `Cache-Control: no-store`。
 

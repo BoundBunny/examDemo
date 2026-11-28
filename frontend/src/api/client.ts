@@ -28,6 +28,13 @@ import type {
   StageState,
   StatsOverview,
   Tenant,
+  TenantAdmin,
+  TenantAdminResult,
+  TenantInput,
+  PlatformAuditEntry,
+  StaffCandidate,
+  StaffCreateResult,
+  StudentAccountRow,
   StudentEvent,
   StudentAccount,
   BulkStudentAccountResult,
@@ -176,6 +183,8 @@ export const authApi = {
     post<LoginResult>('/auth/student/login', { username, password, tenantCode }),
   logout: () => post<void>('/auth/logout'),
   me: () => get<MeResult>('/auth/me'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    post<{ ok: boolean }>('/auth/change-password', { currentPassword, newPassword }),
 };
 
 /* ----------------------------- me / events ----------------------------- */
@@ -196,10 +205,28 @@ export const studentAccountApi = {
     post<StudentAccount>(`/events/${eventId}/participants/${participantId}/student-account`, body, { 'Idempotency-Key': key }),
   bulkIssue: (eventId: string, participantIds: string[] = []) =>
     post<BulkStudentAccountResult>(`/events/${eventId}/participants/student-accounts/bulk`, { participantIds }),
+  list: (eventId: string, params: { search?: string; page?: number; pageSize?: number } = {}) =>
+    get<Paged<StudentAccountRow>>(`/events/${eventId}/student-accounts`, {
+      search: params.search || undefined,
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20,
+    }),
+  resetPassword: (eventId: string, participantId: string, password?: string) =>
+    post<{ participantId: string; username: string; password: string; loginPath: string }>(
+      `/events/${eventId}/student-accounts/${participantId}/reset-password`, { password }),
+  disable: (eventId: string, participantId: string) =>
+    post<{ participantId: string; status: number }>(`/events/${eventId}/student-accounts/${participantId}/disable`),
+  enable: (eventId: string, participantId: string) =>
+    post<{ participantId: string; status: number }>(`/events/${eventId}/student-accounts/${participantId}/enable`),
 };
 
 export const tenantApi = {
   list: () => get<Tenant[]>('/platform/tenants'),
+  create: (body: TenantInput) => post<Tenant>('/platform/tenants', body),
+  admins: (tenantId: string) => get<TenantAdmin[]>(`/platform/tenants/${tenantId}/admins`),
+  createAdmin: (tenantId: string, body: { username?: string; displayName?: string; password?: string }) =>
+    post<TenantAdminResult>(`/platform/tenants/${tenantId}/admins`, body),
+  audit: (limit = 100) => get<PlatformAuditEntry[]>('/platform/audit', { limit }),
 };
 
 /* ----------------------------- events ----------------------------- */
@@ -294,6 +321,11 @@ export const auditApi = {
 /* ----------------------------- members ----------------------------- */
 export const memberApi = {
   list: (eventId: string) => get<Member[]>(`/events/${eventId}/members`),
+  candidates: (eventId: string, search = '') =>
+    get<StaffCandidate[]>(`/events/${eventId}/members/candidates`, { search: search || undefined }),
+  tenantStaff: (eventId: string) => get<StaffCandidate[]>(`/events/${eventId}/staff`),
+  createStaff: (eventId: string, body: { displayName: string; username?: string; password?: string; roleCode: string }) =>
+    post<StaffCreateResult>(`/events/${eventId}/members/staff`, body),
   add: (eventId: string, body: { userId: string; roleCode: string }) =>
     post<Member>(`/events/${eventId}/members`, body),
   remove: (eventId: string, userId: string, roleCode: string) =>

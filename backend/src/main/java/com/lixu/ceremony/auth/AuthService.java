@@ -34,12 +34,12 @@ public class AuthService {
     }
 
     public record UserRow(String id, String tenantId, String username, String displayName,
-                          String passwordHash, int status, LocalDateTime lockedUntil,
+                          String passwordHash, boolean mustChangePassword, int status, LocalDateTime lockedUntil,
                           String roleCode, String tenantName) {}
 
     public UserRow findByUsername(String username, String tenantCode) {
         String sql = """
-            SELECT u.id, u.tenant_id, u.username, u.display_name, u.password_hash, u.status,
+            SELECT u.id, u.tenant_id, u.username, u.display_name, u.password_hash, u.must_change_password, u.status,
                    u.locked_until, r.code AS role_code, t.name AS tenant_name
             FROM sys_user u
             JOIN sys_role r ON r.id = u.role_id
@@ -63,7 +63,7 @@ public class AuthService {
     private UserRow map(java.sql.ResultSet rs) throws java.sql.SQLException {
         Timestamp locked = rs.getTimestamp("locked_until");
         return new UserRow(rs.getString("id"), rs.getString("tenant_id"), rs.getString("username"),
-                rs.getString("display_name"), rs.getString("password_hash"), rs.getInt("status"),
+                rs.getString("display_name"), rs.getString("password_hash"), rs.getBoolean("must_change_password"), rs.getInt("status"),
                 locked == null ? null : locked.toLocalDateTime(), rs.getString("role_code"), rs.getString("tenant_name"));
     }
 
@@ -75,6 +75,7 @@ public class AuthService {
         m.put("sysRole", u.roleCode());
         m.put("tenantId", u.tenantId());
         m.put("tenantName", u.tenantName());
+        m.put("mustChangePassword", u.mustChangePassword());
         return m;
     }
 
@@ -185,9 +186,26 @@ public class AuthService {
         }
     }
 
+    @Transactional
+    public void changePassword(CurrentUser cu, String currentPassword, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 72) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "新密码长度需为 8-72 位");
+        }
+        if (newPassword.equals(currentPassword)) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "新密码不能与当前密码相同");
+        }
+        String hash = jdbc.queryForObject("SELECT password_hash FROM sys_user WHERE id=? AND deleted=0", String.class, cu.id());
+        if (!passwordEncoder.matches(currentPassword == null ? "" : currentPassword, hash)) {
+            throw ApiException.badRequest("INVALID_CURRENT_PASSWORD", "当前密码不正确");
+        }
+        jdbc.update("UPDATE sys_user SET password_hash=?, must_change_password=0, failed_attempts=0, locked_until=NULL, password_updated_at=UTC_TIMESTAMP(3), updated_at=UTC_TIMESTAMP(3) WHERE id=?",
+                passwordEncoder.encode(newPassword), cu.id());
+        jdbc.update("UPDATE sys_refresh_token SET revoked=1, revoked_at=UTC_TIMESTAMP(3) WHERE user_id=? AND revoked=0", cu.id());
+    }
+
     public Map<String, Object> me(CurrentUser cu) {
         UserRow u = jdbc.query("""
-            SELECT u.id,u.tenant_id,u.username,u.display_name,u.password_hash,u.status,u.locked_until,
+            SELECT u.id,u.tenant_id,u.username,u.display_name,u.password_hash,u.must_change_password,u.status,u.locked_until,
                    r.code AS role_code,t.name AS tenant_name
             FROM sys_user u JOIN sys_role r ON r.id=u.role_id LEFT JOIN tenant t ON t.id=u.tenant_id
             WHERE u.id=? AND u.deleted=0 AND u.status=1 AND r.deleted=0
@@ -278,7 +296,13 @@ public class AuthService {
         return jdbc.query("""
             SELECT t.id,t.code,t.name,t.plan,t.status,t.contact_name,t.contact_email,t.expires_at,
                    (SELECT COUNT(*) FROM sys_user u WHERE u.tenant_id=t.id AND u.deleted=0) AS user_count,
-                   (SELECT COUNT(*) FROM event e WHERE e.tenant_id=t.id AND e.deleted=0) AS event_count
+                   (SELECT COUNT(*) FROM event e WHERE e.tenant_id=t.id AND e.deleted=0) AS event_count,
+                   (SELECT u.username FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+                     WHERE u.tenant_id=t.id AND r.code='TENANT_ADMIN' AND u.deleted=0 ORDER BY u.created_at LIMIT 1) AS admin_username,
+                   (SELECT u.display_name FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+                     WHERE u.tenant_id=t.id AND r.code='TENANT_ADMIN' AND u.deleted=0 ORDER BY u.created_at LIMIT 1) AS admin_display_name,
+                   (SELECT u.status FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+                     WHERE u.tenant_id=t.id AND r.code='TENANT_ADMIN' AND u.deleted=0 ORDER BY u.created_at LIMIT 1) AS admin_status
             FROM tenant t WHERE t.deleted=0 ORDER BY t.created_at
             """, (rs, i) -> {
                 Map<String, Object> m = new LinkedHashMap<>();
@@ -288,6 +312,9 @@ public class AuthService {
                 Timestamp exp = rs.getTimestamp("expires_at");
                 m.put("expiresAt", exp == null ? null : Times.iso(exp.toLocalDateTime()));
                 m.put("userCount", rs.getLong("user_count")); m.put("eventCount", rs.getLong("event_count"));
+                m.put("adminUsername", rs.getString("admin_username"));
+                m.put("adminDisplayName", rs.getString("admin_display_name"));
+                m.put("adminStatus", rs.getObject("admin_status"));
                 return m;
             });
     }
