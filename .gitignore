@@ -44,3 +44,7 @@ playwright-report/
 /docs/
 /ui/
 /.env*
+
+# ---- local-only dev artifacts ----
+/scripts/
+/shot-*.png
