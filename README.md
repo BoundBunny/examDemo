@@ -139,13 +139,14 @@ P1 后续可继续补：导入失败行修正重提、批量原码 PDF 打印、
 
 学生端入口：`/student/login`，登录后进入 `/student`。学生账号由租户管理员发放，没有公开注册；学生仅可查看绑定活动中本人的二维码、签到及上台状态，不能修改资料、签到、入队或申请重扫。
 
-管理员操作：**参与者名录 → 详情 → 学生登录账号 → 发放学生账号**，填写账号及至少 12 位密码。系统会展示学生登录地址、院校编码、账号及本次设置的初始密码，关闭后不再显示密码；数据库只保存密码哈希，不通过查询接口返回密码。重复发放不会重置已有密码。请通过受控渠道将信息交给本人。
+管理员操作：**参与者名录 → 发放学生账号** 可一次性为所有未发放的参与者生成账号与初始密码，结果支持复制或下载 CSV，随名册一并发送；也可在单个参与者详情中单独发放。系统会展示学生登录地址、院校编码、账号及本次设置的初始密码，关闭后不再显示密码；数据库只保存密码哈希，不通过查询接口返回密码。重复发放不会重置已有密码。请通过受控渠道将信息交给本人。
 
 - `POST /api/auth/student/login`：`{ "tenantCode": "院校编码", "username": "管理员发放的账号", "password": "管理员发放的密码" }`。
 - `GET /api/student/events`：当前学生关联的活动及本人状态。
 - `GET /api/student/events/{eventId}`：该活动中本人的资料与状态；未绑定的活动返回 404。
 - `GET /api/student/events/{eventId}/qrcode.png`：只读返回本人的现有有效二维码，不会隐式发新码或补码。
 - `GET/POST /api/events/{eventId}/participants/{participantId}/student-account`：仅租户管理员查询/发放；POST 需要 `Idempotency-Key`，请求为 `{ "username": "...", "password": "..." }`。
+- `POST /api/events/{eventId}/participants/student-accounts/bulk`：仅租户管理员批量发放；请求 `{ "participantIds": [] }`（空数组表示全部未发放者），响应一次性返回账号与初始密码、已有账号数及跳过原因。
 
 使用增量 Flyway `V2__student_accounts.sql`，新增 STUDENT 角色及学生账号—参与者绑定表，不改写已应用的 V1 或现有学生的签到/队列记录。后端启动会执行迁移；已运行的旧进程需要重新启动才加载新接口和角色。学生 JWT 不授予后台权限；后端从当前身份解析参与者绑定，忽略任何试图替换本人身份的客户端参数。二维码/状态响应 `Cache-Control: no-store`。
 
