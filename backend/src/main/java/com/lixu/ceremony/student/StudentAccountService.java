@@ -210,7 +210,7 @@ public class StudentAccountService {
             SELECT u.id,u.username,u.status,u.must_change_password,t.code AS tenant_code FROM student_participant sp
             JOIN sys_user u ON u.id=sp.user_id AND u.tenant_id=sp.tenant_id
             JOIN tenant t ON t.id=sp.tenant_id
-            WHERE sp.tenant_id=? AND sp.event_id=? AND sp.participant_id=?
+            WHERE sp.tenant_id=? AND sp.event_id=? AND sp.participant_id=? AND u.deleted=0
             """,event.tenantId(),event.id(),participantId);
         if(rows.isEmpty()) return Map.of("exists",false);
         Map<String,Object> row=rows.get(0);
