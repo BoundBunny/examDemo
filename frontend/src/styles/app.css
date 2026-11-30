@@ -600,9 +600,20 @@ textarea.input{height:auto;padding:11px 14px;resize:vertical;line-height:1.6}
   .sheet-grid{grid-template-columns:repeat(2,1fr)}
   .disp-name{font-size:42px}
   .disp-body{grid-template-columns:1fr!important}
+  /* 二维码打印页：工具栏在手机上改为可换行，避免横向溢出 */
+  .print-page{padding:14px 12px 32px}
+  .print-toolbar{flex-wrap:wrap;gap:8px;padding:10px 12px;position:static}
+  .print-toolbar .grow{display:none}
+  .print-toolbar .searchbox{width:100%!important;max-width:100%;order:5}
+  .print-toolbar .row{align-items:center;flex-wrap:wrap;gap:6px}
+  .print-toolbar .chip-row{flex:1 1 100%;order:6}
+  .sheet{padding:0 2px;margin:14px auto 40px}
+  .qr-card{min-width:0}
+  .qr-meta{min-width:0;overflow-wrap:anywhere}
 }
 
 @media (max-width:430px){
+  .sheet-grid{grid-template-columns:1fr}
   .kpi{padding:13px 14px;border-radius:16px}
   .kpi .k-val{font-size:27px}
   .kpi .k-top{font-size:11.5px}

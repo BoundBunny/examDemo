@@ -71,6 +71,14 @@ npm run dev
 
 打开 `http://127.0.0.1:5173`。Vite 已将 `/api` 与 `/ws` 代理到 `127.0.0.1:8080`。
 
+> **端口说明（只有一个项目）**
+>
+> - `5173`：Vue3 前端开发服务器，**日常访问入口**（支持热更新）。
+> - `8080`：Spring Boot 后端 API，前端通过 Vite 代理访问；也可直接访问 `/api/health` 检查健康。
+> - `5180` 不属于本仓库。它是早期遗留的独立 Node 演示程序，已停止并移出到 `E:\github\test\examDemo2-legacy-app-20261130`；本仓库只保留 Spring Boot + Vue3 这一套。
+>
+> 生产部署时执行 `npm run build`，把 `frontend/dist` 交给 Spring Boot 或 Nginx 静态托管，对外只需一个域名/端口。
+
 ### 4. 演示账号
 
 | 账号 | 密码 | 角色 | 用途 |

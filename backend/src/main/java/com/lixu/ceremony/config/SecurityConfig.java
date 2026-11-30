@@ -59,7 +59,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/health", "/actuator/health", "/actuator/info").permitAll()
                 .requestMatchers("/ws/**").permitAll()
                 .requestMatchers("/api/events/*/display/**", "/api/events/*/stage/current").permitAll()
-                .anyRequest().authenticated()
+                .requestMatchers("/api/**").authenticated()
+                // Everything else is the built Vue SPA (index.html + /assets/**)
+                // or a vue-router history path. API routes are protected above.
+                .anyRequest().permitAll()
             )
             .exceptionHandling(eh -> eh
                 .authenticationEntryPoint((req, res, ex) -> {
