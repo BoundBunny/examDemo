@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
@@ -7,6 +7,7 @@ import { authApi, meApi } from '../api/client';
 import { authState, logout, roleHome } from '../stores/auth';
 import { toast, toastError } from '../composables/toast';
 import { eventState, selectEvent, syncEventList } from '../stores/events';
+import { canAccessNav, isPlatformAdmin } from '../utils/permissions';
 import brandMarkDark from '../assets/brand/sp-icon.png';
 
 const props = withDefaults(defineProps<{ crumb?: string; activeKey?: string }>(), { crumb: '' });
@@ -45,41 +46,39 @@ interface NavGroup {
 const navGroups = computed<NavGroup[]>(() => {
   const key = selectedEventKey.value;
   const ev = (suffix: string) => (key ? `/events/${key}${suffix}` : '/events');
-  const sysRole = authState.user?.sysRole;
-  const groups: NavGroup[] = [];
-  if (sysRole === 'PLATFORM_ADMIN') {
-    groups.push({
-      label: '平台',
-      items: [{ key: 'tenants', label: '租户管理', ic: 'building', to: () => '/platform/tenants' }],
-    });
-    return groups;
+  // 按权限过滤：只展示当前用户有权限的菜单，与后端角色门槛保持一致。
+  const show = (k: string) => canAccessNav(k, selectedEventId.value || undefined);
+
+  if (isPlatformAdmin()) {
+    const items: NavItem[] = [];
+    if (show('platform-overview')) items.push({ key: 'platform-overview', label: '运营看板', ic: 'grid', to: () => '/platform/overview' });
+    if (show('tenants')) items.push({ key: 'tenants', label: '租户管理', ic: 'building', to: () => '/platform/tenants' });
+    if (show('platform-audit')) items.push({ key: 'platform-audit', label: '平台审计', ic: 'history', to: () => '/platform/audit' });
+    if (show('platform-accounts')) items.push({ key: 'platform-accounts', label: '平台账号', ic: 'user', to: () => '/platform/accounts' });
+    return items.length ? [{ label: '平台', items }] : [];
   }
-  groups.push({
-    label: '工作台',
-    items: [
-      { key: 'dashboard', label: '数据看板', ic: 'grid', to: () => '/dashboard' },
-      { key: 'events', label: '活动管理', ic: 'calendar', to: () => '/events' },
-      { key: 'participants', label: '参与者名录', ic: 'users', needsEvent: true, to: () => ev('/participants') },
-    ],
-  });
-  groups.push({
-    label: '现场执行',
-    items: [
-      { key: 'checkin', label: '签到台', ic: 'scan', needsEvent: true, to: () => ev('/checkin') },
-      { key: 'stage', label: '舞台控制', ic: 'mic', needsEvent: true, to: () => ev('/stage') },
-      { key: 'display', label: '现场大屏', ic: 'monitor', needsEvent: true, to: () => ev('/display') },
-    ],
-  });
-  groups.push({
-    label: '运营管理',
-    items: [
-      { key: 'approvals', label: '重扫审批', ic: 'shield', badge: '2', badgeCls: 'red', needsEvent: true, to: () => ev('/approvals') },
-      { key: 'qr-print', label: '二维码与补发', ic: 'qr', needsEvent: true, to: () => ev('/qr-print') },
-      { key: 'student-accounts', label: '学生账号', ic: 'users', needsEvent: true, to: () => ev('/student-accounts') },
-      { key: 'members', label: '成员与权限', ic: 'user', needsEvent: true, to: () => ev('/members') },
-      { key: 'audit', label: '审计日志', ic: 'history', needsEvent: true, to: () => ev('/audit') },
-    ],
-  });
+
+  const groups: NavGroup[] = [];
+  const workbench: NavItem[] = [];
+  if (show('dashboard')) workbench.push({ key: 'dashboard', label: '数据看板', ic: 'grid', to: () => '/dashboard' });
+  if (show('events')) workbench.push({ key: 'events', label: '活动管理', ic: 'calendar', to: () => '/events' });
+  if (show('participants')) workbench.push({ key: 'participants', label: '参与者名录', ic: 'users', needsEvent: true, to: () => ev('/participants') });
+  if (workbench.length) groups.push({ label: '工作台', items: workbench });
+
+  const onStage: NavItem[] = [];
+  if (show('checkin')) onStage.push({ key: 'checkin', label: '签到台', ic: 'scan', needsEvent: true, to: () => ev('/checkin') });
+  if (show('stage')) onStage.push({ key: 'stage', label: '舞台控制', ic: 'mic', needsEvent: true, to: () => ev('/stage') });
+  if (show('display')) onStage.push({ key: 'display', label: '现场大屏', ic: 'monitor', needsEvent: true, to: () => ev('/display') });
+  if (onStage.length) groups.push({ label: '现场执行', items: onStage });
+
+  const ops: NavItem[] = [];
+  if (show('approvals')) ops.push({ key: 'approvals', label: '重扫审批', ic: 'shield', badge: '2', badgeCls: 'red', needsEvent: true, to: () => ev('/approvals') });
+  if (show('qr-print')) ops.push({ key: 'qr-print', label: '二维码与补发', ic: 'qr', needsEvent: true, to: () => ev('/qr-print') });
+  if (show('student-accounts')) ops.push({ key: 'student-accounts', label: '学生账号', ic: 'users', needsEvent: true, to: () => ev('/student-accounts') });
+  if (show('members')) ops.push({ key: 'members', label: '成员与权限', ic: 'user', needsEvent: true, to: () => ev('/members') });
+  if (show('audit')) ops.push({ key: 'audit', label: '审计日志', ic: 'history', needsEvent: true, to: () => ev('/audit') });
+  if (ops.length) groups.push({ label: '运营管理', items: ops });
+
   return groups;
 });
 
@@ -141,6 +140,7 @@ const pwdError = ref('');
 const pwdSaving = ref(false);
 
 function openPassword() {
+  userMenu.value = false;
   pwdCurrent.value = '';
   pwdNew.value = '';
   pwdConfirm.value = '';
@@ -185,9 +185,18 @@ async function navigate(item: NavItem) {
   router.push(item.to());
 }
 
+function closeUserMenuOnOutsideClick() {
+  userMenu.value = false;
+}
+
 onMounted(() => {
   syncEventList(authState.events);
+  document.addEventListener('click', closeUserMenuOnOutsideClick);
   if (authState.user?.mustChangePassword) pwdOpen.value = true;
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeUserMenuOnOutsideClick);
 });</script>
 
 <template>
@@ -261,7 +270,7 @@ onMounted(() => {
           </div>
           <button class="icon-btn" title="帮助"><Icon name="help" /></button>
           <button class="icon-btn" title="通知"><Icon name="bell" /><span class="dotred"></span></button>
-          <div class="user-chip" @click="userMenu = !userMenu">
+          <div class="user-chip" @click.stop="userMenu = !userMenu">
             <span class="avatar gold">{{ userInitial }}</span>
             <div class="uc-meta">
               <b>{{ authState.user?.displayName || '未登录' }}</b>
@@ -269,7 +278,7 @@ onMounted(() => {
             </div>
             <Icon name="down" />
             <div v-if="userMenu" class="user-menu" @click.stop>
-              <router-link :to="roleHome(authState.user?.sysRole)" class="um-item"><Icon name="user" />个人工作台</router-link>
+              <router-link :to="roleHome(authState.user?.sysRole)" class="um-item" @click="userMenu = false"><Icon name="user" />个人工作台</router-link>
               <button class="um-item" @click="openPassword"><Icon name="shield" />修改密码</button>
               <button class="um-item danger" @click="doLogout"><Icon name="logout" />退出登录</button>
             </div>
