@@ -54,7 +54,18 @@ public class AuthService {
                 if (rows.size() > 1) throw ApiException.badRequest("TENANT_REQUIRED", "该用户名在多个租户下存在，请提供租户编码");
                 return rows.isEmpty() ? null : rows.get(0);
             }
-            return jdbc.queryForObject(sql, (rs, i) -> map(rs), username, tenantCode);
+            try {
+                return jdbc.queryForObject(sql, (rs, i) -> map(rs), username, tenantCode);
+            } catch (EmptyResultDataAccessException e) {
+                // 兜底：平台管理员（tenant_id 为 NULL）不属于任何租户，即使调用方误传了院校编码也应能登录。
+                List<UserRow> platform = jdbc.query("""
+                    SELECT u.id, u.tenant_id, u.username, u.display_name, u.password_hash, u.must_change_password, u.status,
+                           u.locked_until, r.code AS role_code, NULL AS tenant_name
+                    FROM sys_user u JOIN sys_role r ON r.id = u.role_id
+                    WHERE u.username = ? AND u.deleted = 0 AND r.deleted = 0 AND u.tenant_id IS NULL
+                    """, (rs, i) -> map(rs), username);
+                return platform.isEmpty() ? null : platform.get(0);
+            }
         } catch (EmptyResultDataAccessException e) {
             return null;
         }

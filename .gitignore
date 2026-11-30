@@ -52,3 +52,9 @@ playwright-report/
 
 # ---- legacy demo ----
 /app/
+
+# ---- generated marketing / verification artifacts (not source) ----
+/shots/
+/frontend/shots/
+/brand/
+/xhs-cards/

@@ -5,6 +5,7 @@ import Icon from '../components/Icon.vue';
 import ScrubStage from '../components/ScrubStage.vue';
 import { login, roleHome } from '../stores/auth';
 import { toast, toastError } from '../composables/toast';
+import brandLogo from '../assets/brand/sp-mark-sider.png';
 
 const router = useRouter();
 const route = useRoute();
@@ -17,6 +18,9 @@ const username = ref('');
 const password = ref('');
 const remember = ref(true);
 const loading = ref(false);
+
+// 发布会滚动故事区（登录页下方）。可用 ?noscrub=1 关闭。
+const showScrub = !new URLSearchParams(location.search).has('noscrub');
 
 const demoAccounts = [
   { label: '平台管理员', username: 'platform', password: 'platform123', role: 'PLATFORM_ADMIN', desc: '租户与租户管理员' },
@@ -31,6 +35,17 @@ function fill(acc: (typeof demoAccounts)[number]) {
   activeRole.value = acc.role === 'PLATFORM_ADMIN' ? 0 : acc.role === 'TENANT_ADMIN' ? 1 : 2;
 }
 
+/** 切换登录身份：平台管理员不属于任何租户，切到该 Tab 时清空残留的院校编码 */
+function selectRole(role: number) {
+  activeRole.value = role;
+  if (role === 0) tenantCode.value = '';
+}
+
+/** 顶部营销导航：游客无对应页面，给出登录引导而非静默无响应 */
+function guestHint(label: string) {
+  toast.info(`${label}属于登录后的现场功能，请先登录控制台查看`);
+}
+
 async function submit() {
   if (!username.value || !password.value) {
     toast.warn('请输入用户名和密码');
@@ -42,7 +57,9 @@ async function submit() {
   }
   loading.value = true;
   try {
-    const user = await login(username.value.trim(), password.value, tenantCode.value.trim(), studentMode.value);
+    // 平台管理员不属于任何租户（tenant_id 为 NULL），不能带院校编码，否则后端按 t.code 过滤会查不到账号。
+    const effectiveTenantCode = platformMode.value ? '' : tenantCode.value.trim();
+    const user = await login(username.value.trim(), password.value, effectiveTenantCode, studentMode.value);
     toast.success(`欢迎回来，${user.displayName}`);
     const redirect = route.query.redirect as string | undefined;
     const safeRedirect = redirect?.startsWith('/') && !redirect.startsWith('//') && !['/login', '/student/login'].includes(redirect);
@@ -59,11 +76,11 @@ async function submit() {
 <template>
   <div class="kn kn-login">
     <nav class="kn-nav">
-      <div class="kn-brand"><span class="mk">礼</span>礼序 LIXU</div>
+      <div class="kn-brand"><img class="kn-logo" :src="brandLogo" alt="SP" /><span class="kn-brand-name">SIGNATURE<b>PLATFORM</b></span></div>
       <div class="kn-links">
-        <a @click.prevent>典礼流程</a>
-        <a @click.prevent>现场大屏</a>
-        <a @click.prevent>数据洞察</a>
+        <a @click.prevent="guestHint('典礼流程')">典礼流程</a>
+        <a @click.prevent="guestHint('现场大屏')">现场大屏</a>
+        <a @click.prevent="guestHint('数据洞察')">数据洞察</a>
         <router-link class="cta" :to="studentMode ? '/login' : '/student/login'">{{ studentMode ? '管理员登录' : '学生登录' }} ›</router-link>
       </div>
     </nav>
@@ -87,9 +104,9 @@ async function submit() {
         <p class="kn-sub">{{ studentMode ? '使用管理员发放的账号，查看本人的二维码与典礼状态' : '登录以进入典礼运营控制台' }}</p>
 
         <div v-if="!studentMode" class="kn-tabs">
-          <div class="kn-tab" :class="{ active: activeRole === 0 }" @click="activeRole = 0">平台管理员</div>
-          <div class="kn-tab" :class="{ active: activeRole === 1 }" @click="activeRole = 1">运营管理员</div>
-          <div class="kn-tab" :class="{ active: activeRole === 2 }" @click="activeRole = 2">现场工作人员</div>
+          <div class="kn-tab" :class="{ active: activeRole === 0 }" @click="selectRole(0)">平台管理员</div>
+          <div class="kn-tab" :class="{ active: activeRole === 1 }" @click="selectRole(1)">运营管理员</div>
+          <div class="kn-tab" :class="{ active: activeRole === 2 }" @click="selectRole(2)">现场工作人员</div>
           <router-link class="kn-tab" to="/student/login">学生登录</router-link>
         </div>
 
@@ -135,24 +152,24 @@ async function submit() {
     </div>
 
     <!-- 滚动擦洗帧序列：向下滚动体验“扫描建档 → 授位定格” -->
-    <ScrubStage
-      :length="3.4"
-      kicker="SCAN · STAGE · MOMENT"
-      title="扫描、入场，"
-      shadow="直到名字被念出。"
-      subtitle="每一次扫码点亮一格，每一格都通往舞台。礼序用一条清晰的闭环，把签到与授位之间的每一步，稳稳接住。"
-    />
+    <div v-if="showScrub">
+      <ScrubStage
+        :length="3.4"
+        kicker="SCAN · STAGE · MOMENT"
+        title="扫描、入场，"
+        shadow="直到名字被念出。"
+        subtitle="每一次扫码点亮一格，每一格都通往舞台。礼序用一条清晰的闭环，把签到与授位之间的每一步，稳稳接住。"
+      />
+    </div>
 
     <footer class="kn-login-foot">
-      <span>© 2024 礼序 LIXU · CEREMONY OS</span>
+      <span>© 2024 SIGNATURE PLATFORM · CEREMONY OS</span>
       <span>隐私政策 · 服务条款</span>
     </footer>
   </div>
 </template>
 
 <style scoped>
-.kn-login { display: flex; flex-direction: column; min-height: 100vh; }
-.kn-login .kn-inner { flex: 1; }
 .kn-login-foot {
   position: relative;
   display: flex; align-items: center; justify-content: space-between;

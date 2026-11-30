@@ -32,6 +32,9 @@ import type {
   TenantAdminResult,
   TenantInput,
   PlatformAuditEntry,
+  PlatformOverview,
+  PlatformAccount,
+  PlatformAccountResult,
   StaffCandidate,
   StaffCreateResult,
   StudentAccountRow,
@@ -190,6 +193,7 @@ export const authApi = {
 /* ----------------------------- me / events ----------------------------- */
 export const meApi = {
   events: () => get<EventSummary[]>('/me/events'),
+  activeEvent: () => get<EventSummary>('/me/active-event'),
 };
 
 export const studentApi = {
@@ -230,6 +234,14 @@ export const tenantApi = {
     post<TenantAdminResult>(`/platform/tenants/${tenantId}/admins/${userId}/reset-password`, {}),
   remove: (tenantId: string) => del<{ tenantId: string; deleted: boolean; disabledUsers: number; archivedEvents: number }>(`/platform/tenants/${tenantId}`),
   audit: (limit = 100) => get<PlatformAuditEntry[]>('/platform/audit', { limit }),
+};
+
+/* ----------------------------- platform ----------------------------- */
+export const platformApi = {
+  overview: () => get<PlatformOverview>('/platform/overview'),
+  accounts: () => get<PlatformAccount[]>('/platform/accounts'),
+  createAccount: (body: { username?: string; displayName?: string; password?: string }) =>
+    post<PlatformAccountResult>('/platform/accounts', body),
 };
 
 /* ----------------------------- events ----------------------------- */
@@ -277,7 +289,7 @@ export const participantApi = {
 export const scanApi = {
   lookup: (eventId: string, body: { token?: string; code?: string }) =>
     post<ScanLookupResult>(`/events/${eventId}/scan/lookup`, body),
-  checkin: (eventId: string, body: { token?: string; code?: string; method: 'QR' | 'MANUAL' }) =>
+  checkin: (eventId: string, body: { token?: string; code?: string; method: 'QR' | 'MANUAL'; requestId?: string }) =>
     post<ScanCheckinResult>(`/events/${eventId}/scan/checkin`, body, {
       'Idempotency-Key': crypto.randomUUID(),
     }),
@@ -287,7 +299,7 @@ export const scanApi = {
 export const stageApi = {
   state: (eventId: string) => get<StageState>(`/events/${eventId}/stage/state`),
   current: (eventId: string) => get<StageState>(`/events/${eventId}/stage/current`),
-  enqueue: (eventId: string, body: { token?: string; code?: string }) =>
+  enqueue: (eventId: string, body: { token?: string; code?: string; requestId?: string }) =>
     post<StageQueueResult>(`/events/${eventId}/stage/queue`, body, {
       'Idempotency-Key': crypto.randomUUID(),
     }),

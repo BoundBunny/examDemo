@@ -27,7 +27,7 @@ export const authState = reactive<AuthState>({
 export const isAuthenticated = computed(() => !!authState.user);
 
 export function roleHome(role: string | undefined | null): string {
-  if (role === 'PLATFORM_ADMIN') return '/platform/tenants';
+  if (role === 'PLATFORM_ADMIN') return '/platform/overview';
   if (role === 'STUDENT') return '/student';
   return '/dashboard';
 }

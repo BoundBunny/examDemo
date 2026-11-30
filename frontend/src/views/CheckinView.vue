@@ -35,6 +35,7 @@ interface RecentRow {
   ok: boolean;
 }
 const recent = ref<RecentRow[]>([]);
+const reentryRequestId = ref('');
 
 const checkinRate = computed(() => (stats.value ? pct(stats.value.checkedIn, stats.value.total) : 0));
 const pending = computed(() => stats.value?.notCheckedIn ?? 0);
@@ -94,9 +95,11 @@ async function confirmCheckin() {
   confirming.value = true;
   conflict.value = null;
   try {
-    const res = scannedToken.value
-      ? await scanApi.checkin(eventId.value, { token: scannedToken.value, method: 'QR' })
-      : await scanApi.checkin(eventId.value, { code: current.value.code, method: 'MANUAL' });
+    const body: { token?: string; code?: string; method: 'QR' | 'MANUAL'; requestId?: string } = scannedToken.value
+      ? { token: scannedToken.value, method: 'QR' }
+      : { code: current.value.code, method: 'MANUAL' };
+    if (reentryRequestId.value.trim()) body.requestId = reentryRequestId.value.trim();
+    const res = await scanApi.checkin(eventId.value, body);
     const at = fmtTime(res.checkedInAt);
     success.value = { name: res.participant.name, code: res.participant.code, at, autoQueued: res.autoQueued };
     recent.value.unshift({ time: at, name: res.participant.name, code: res.participant.code, ok: true });
@@ -104,6 +107,7 @@ async function confirmCheckin() {
     current.value = null;
     scannedToken.value = null;
     query.value = '';
+    reentryRequestId.value = '';
     await loadStats();
   } catch (e) {
     const code = (e as { code?: string }).code || 'ERROR';
@@ -255,6 +259,12 @@ onMounted(async () => {
           <div v-if="conflict" class="card pad" style="border-color: var(--red-soft)">
             <div class="sec-head"><div class="sec-title" style="font-size: 16px">核对异常</div><span class="pill red">{{ conflict.code }}</span></div>
             <p class="fs13" style="color: var(--red-ink)">{{ conflict.message }}</p>
+            <template v-if="conflict.code === 'ALREADY_CHECKED_IN' && current">
+              <div class="field mt12"><label>重扫许可编号</label><input v-model="reentryRequestId" class="input mono" placeholder="粘贴管理员批准后的 requestId" /></div>
+              <button class="btn gold block mt12" :disabled="confirming || !reentryRequestId.trim()" @click="confirmCheckin">
+                <Icon name="checkCircle" />{{ confirming ? '提交中…' : '凭许可重做签到' }}
+              </button>
+            </template>
             <div class="row mt12" style="gap: 8px">
               <button class="btn sm ghost" @click="conflict = null">关闭</button>
               <router-link class="btn sm soft" :to="`/events/${eventId}/approvals`">前往重扫审批</router-link>

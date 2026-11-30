@@ -216,6 +216,110 @@ public class PlatformService {
         return out;
     }
 
+    /** 平台运营看板：跨租户的聚合概览。 */
+    public Map<String, Object> overview() {
+        requirePlatform();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("tenants", jdbc.queryForObject("SELECT COUNT(*) FROM tenant WHERE deleted=0", Long.class));
+        out.put("activeTenants", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM tenant WHERE deleted=0 AND status='ACTIVE'", Long.class));
+        out.put("events", jdbc.queryForObject("SELECT COUNT(*) FROM event WHERE deleted=0", Long.class));
+        out.put("users", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sys_user WHERE deleted=0 AND tenant_id IS NOT NULL", Long.class));
+        out.put("participants", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM participant WHERE deleted=0", Long.class));
+        out.put("checkedIn", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM participant WHERE deleted=0 AND checked_in=1", Long.class));
+        // 各租户概览（租户数上限很少，直接聚合）
+        List<Map<String, Object>> rows = jdbc.query("""
+            SELECT t.id,t.code,t.name,t.plan,t.status,
+                   (SELECT COUNT(*) FROM event e WHERE e.tenant_id=t.id AND e.deleted=0) AS event_count,
+                   (SELECT COUNT(*) FROM sys_user u WHERE u.tenant_id=t.id AND u.deleted=0) AS user_count,
+                   (SELECT COUNT(*) FROM participant p JOIN event e2 ON e2.id=p.event_id
+                        WHERE e2.tenant_id=t.id AND p.deleted=0) AS participant_count,
+                   (SELECT COUNT(*) FROM participant p JOIN event e3 ON e3.id=p.event_id
+                        WHERE e3.tenant_id=t.id AND p.deleted=0 AND p.checked_in=1) AS checked_in_count
+            FROM tenant t WHERE t.deleted=0 ORDER BY t.created_at
+            """, (rs, i) -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", rs.getString("id"));
+                m.put("code", rs.getString("code"));
+                m.put("name", rs.getString("name"));
+                m.put("plan", rs.getString("plan"));
+                m.put("status", rs.getString("status"));
+                m.put("eventCount", rs.getLong("event_count"));
+                m.put("userCount", rs.getLong("user_count"));
+                m.put("participantCount", rs.getLong("participant_count"));
+                m.put("checkedInCount", rs.getLong("checked_in_count"));
+                return m;
+            });
+        out.put("byTenant", rows);
+        return out;
+    }
+
+    /** 平台账号：列出平台自身的管理员账号。 */
+    public List<Map<String, Object>> platformAccounts() {
+        requirePlatform();
+        return jdbc.query("""
+            SELECT u.id,u.username,u.display_name,u.status,u.last_login_at,u.created_at
+            FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+            WHERE r.code='PLATFORM_ADMIN' AND u.deleted=0
+            ORDER BY u.created_at
+            """, (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", rs.getString("id"));
+            m.put("username", rs.getString("username"));
+            m.put("displayName", rs.getString("display_name"));
+            m.put("status", rs.getInt("status"));
+            Timestamp last = rs.getTimestamp("last_login_at");
+            m.put("lastLoginAt", last == null ? null : Times.iso(last.toLocalDateTime()));
+            Timestamp created = rs.getTimestamp("created_at");
+            m.put("createdAt", created == null ? null : Times.iso(created.toLocalDateTime()));
+            return m;
+        });
+    }
+
+    /** 新建一个平台管理员账号（tenant_id 为空）。 */
+    @Transactional
+    public Map<String, Object> createPlatformAccount(Map<String, Object> body) {
+        requirePlatform();
+        String username = text(body.get("username"));
+        String displayName = text(body.get("displayName"));
+        String password = text(body.get("password"));
+        if (!username.matches("[A-Za-z0-9_.@-]{3,64}")) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "登录名需为 3-64 位字母、数字或 _ . @ -");
+        }
+        if (displayName.isBlank()) displayName = "平台管理员";
+        if (displayName.length() > 80) throw ApiException.badRequest("VALIDATION_ERROR", "姓名不能超过 80 字");
+        boolean generated = password.isBlank();
+        if (generated) password = Crypto.randomToken(12);
+        if (password.length() < 8 || password.length() > 72) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "密码长度需为 8-72 位");
+        }
+        Integer duplicate = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sys_user WHERE tenant_id IS NULL AND username=? AND deleted=0",
+                Integer.class, username);
+        if (duplicate != null && duplicate > 0) {
+            throw ApiException.conflict("USERNAME_EXISTS", "该登录名已存在");
+        }
+        String roleId = jdbc.queryForObject("SELECT id FROM sys_role WHERE code='PLATFORM_ADMIN' AND deleted=0", String.class);
+        String userId = Crypto.uuid7();
+        jdbc.update("""
+                INSERT INTO sys_user(id,tenant_id,role_id,username,password_hash,must_change_password,
+                                    initial_password_cipher,display_name)
+                VALUES(?,NULL,?,?,?,1,?,?)
+                """, userId, roleId, username, encoder.encode(password), vault.encrypt(password), displayName);
+        auditPlatform(null, "PLATFORM_ADMIN_CREATED", "USER", userId,
+                Map.of("username", username, "generatedPassword", generated));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("userId", userId);
+        out.put("username", username);
+        out.put("displayName", displayName);
+        out.put("password", password);
+        out.put("generatedPassword", generated);
+        return out;
+    }
+
     public List<Map<String, Object>> audit(int limit) {
         requirePlatform();
         int size = Math.max(1, Math.min(limit, 200));

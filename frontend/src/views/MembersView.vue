@@ -58,8 +58,8 @@ const matrix = [
   { cap: '现场签到', roles: ['ENTRY_STAFF'] },
   { cap: '入队 / 队列调整', roles: ['QUEUE_STAFF', 'STAGE_STAFF'] },
   { cap: '舞台叫号 / 控制', roles: ['STAGE_STAFF'] },
-  { cap: '重扫审批', roles: [] },
-  { cap: '名册与成员管理', roles: [] },
+  { cap: '重扫审批', roles: ['TENANT_ADMIN'] },
+  { cap: '名册与成员管理', roles: ['TENANT_ADMIN'] },
 ];
 
 async function load() {

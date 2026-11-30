@@ -59,6 +59,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/health", "/actuator/health", "/actuator/info").permitAll()
                 .requestMatchers("/ws/**").permitAll()
                 .requestMatchers("/api/events/*/display/**", "/api/events/*/stage/current").permitAll()
+                // 平台域接口仅平台管理员可访问（租户管理员、员工、学生一律拒绝）
+                .requestMatchers("/api/platform/**").hasRole("PLATFORM_ADMIN")
                 .requestMatchers("/api/**").authenticated()
                 // Everything else is the built Vue SPA (index.html + /assets/**)
                 // or a vue-router history path. API routes are protected above.

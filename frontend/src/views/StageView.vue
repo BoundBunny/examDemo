@@ -142,6 +142,7 @@ async function moveItem(q: StageQueueItem, direction: 'UP' | 'DOWN') {
 /* enqueue modal */
 const enqueueOpen = ref(false);
 const enqueueCode = ref('');
+const enqueueRequestId = ref('');
 const enqueuing = ref(false);
 async function doEnqueue() {
   const code = enqueueCode.value.trim();
@@ -151,10 +152,13 @@ async function doEnqueue() {
   }
   enqueuing.value = true;
   try {
-    const res = await stageApi.enqueue(eventId.value, { code });
+    const body: { code: string; requestId?: string } = { code };
+    if (enqueueRequestId.value.trim()) body.requestId = enqueueRequestId.value.trim();
+    const res = await stageApi.enqueue(eventId.value, body);
     toast.success(`${res.participant.name} 已入队，位置 #${res.position}`);
     enqueueOpen.value = false;
     enqueueCode.value = '';
+    enqueueRequestId.value = '';
     await load();
   } catch (e) {
     toastError(e);
@@ -319,6 +323,7 @@ onMounted(load);
 
     <Modal v-model="enqueueOpen" title="手动入队" subtitle="通过公开编号 / 姓名加入候场队列">
       <div class="field"><label>参与者编号 / 姓名</label><input v-model="enqueueCode" class="input" placeholder="如 A-014 或 G2024-0001" @keyup.enter="doEnqueue" /></div>
+      <div class="field"><label>重扫许可编号（可选）</label><input v-model="enqueueRequestId" class="input mono" placeholder="已完成上台者需管理员批准后可重新入队" /></div>
       <p class="fs12 muted">仅已签到的参与者可加入候场队列；重复入队将被拦截。</p>
       <template #footer>
         <button class="btn ghost" @click="enqueueOpen = false">取消</button>

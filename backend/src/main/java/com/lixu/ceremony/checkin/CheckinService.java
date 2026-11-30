@@ -27,11 +27,14 @@ public class CheckinService {
     private final CommandService commands;
     private final AuditService audit;
     private final OutboxService outbox;
+    private final com.lixu.ceremony.event.ReentryConsumeService reentryConsume;
 
     public CheckinService(JdbcTemplate jdbc, QrService qr, ParticipantService participants,
-                          CommandService commands, AuditService audit, OutboxService outbox) {
+                          CommandService commands, AuditService audit, OutboxService outbox,
+                          com.lixu.ceremony.event.ReentryConsumeService reentryConsume) {
         this.jdbc = jdbc; this.qr = qr; this.participants = participants;
         this.commands = commands; this.audit = audit; this.outbox = outbox;
+        this.reentryConsume = reentryConsume;
     }
 
     private static String tokenOrCode(String token, String code) {
@@ -47,39 +50,82 @@ public class CheckinService {
 
     public CommandService.Outcome checkin(Authz.EventInfo event, String idempotencyKey, String token,
                                           String code, String method) {
+        return checkin(event, idempotencyKey, token, code, method, null);
+    }
+
+    /**
+     * @param requestId 可选。CHECKIN 类重扫许可：首次签到不需要；对"已签到者重做签到"必须提供获批的 requestId，
+     *                  本方法会在同一事务内校验、消费许可、作废旧签到并推进 checkin_round。
+     */
+    public CommandService.Outcome checkin(Authz.EventInfo event, String idempotencyKey, String token,
+                                          String code, String method, String requestId) {
         String ref = tokenOrCode(token, code);
-        return commands.execute(event, "CHECKIN", idempotencyKey, Map.of("ref", ref),
+        java.util.Map<String, Object> reqObj = new java.util.LinkedHashMap<>();
+        reqObj.put("ref", ref);
+        if (requestId != null && !requestId.isBlank()) reqObj.put("requestId", requestId);
+        return commands.execute(event, "CHECKIN", idempotencyKey, reqObj,
             cmd -> {
                 CurrentUser actor = SecurityUtils.current();
                 Map<String, Object> resolved = qr.resolve(event, ref);
                 String participantId = String.valueOf(resolved.get("participantId"));
                 Map<String, Object> row = participants.load(event, participantId);
                 int checkedIn = ((Number) row.get("checked_in")).intValue();
-                if (checkedIn == 1) {
-                    throw ApiException.conflict("ALREADY_CHECKED_IN", "该参与者已经签到，无需重复操作");
+                int currentCheckinRound = ((Number) row.get("checkin_round")).intValue();
+                int currentStageRound = ((Number) row.get("stage_round")).intValue();
+                boolean reentry = requestId != null && !requestId.isBlank();
+                if (checkedIn == 1 && !reentry) {
+                    throw ApiException.conflict("ALREADY_CHECKED_IN", "该参与者已经签到，无需重复操作；如需重做请申请管理员重扫许可");
                 }
-                int checkinRound = ((Number) row.get("checkin_round")).intValue();
+                if (reentry && checkedIn != 1) {
+                    throw ApiException.conflict("NOT_CHECKED_IN", "该参与者当前并未签到，无需重扫，请直接签到");
+                }
+
+                int checkinRound;
+                Timestamp now = Timestamp.valueOf(Times.now());
+                if (reentry) {
+                    // 锁定+校验获批许可（轮次须与当前一致）
+                    reentryConsume.lockApproved(event, requestId, "CHECKIN", participantId,
+                        currentCheckinRound, currentStageRound);
+                    // 作废旧的有效签到（释放 uk_checkin_valid），推进轮次
+                    jdbc.update("""
+                        UPDATE checkin_record SET status='VOID', voided_by_request_id=?, voided_at=?
+                        WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='VALID'
+                        """, requestId, now, event.tenantId(), event.id(), participantId);
+                    checkinRound = currentCheckinRound + 1;
+                    int bumped = jdbc.update("""
+                        UPDATE participant SET checkin_round=checkin_round+1, checked_in=0, checked_in_at=NULL,
+                          checked_in_by=NULL, version=version+1, updated_by=?, updated_at=?
+                        WHERE tenant_id=? AND event_id=? AND id=? AND checkin_round=?
+                        """, actor.id(), now, event.tenantId(), event.id(), participantId, currentCheckinRound);
+                    if (bumped != 1) throw ApiException.conflict("CONCURRENT_CHECKIN", "签到轮次已被并发修改，请重试");
+                } else {
+                    checkinRound = currentCheckinRound;
+                }
+
                 String checkinId = Crypto.uuid7();
                 String resolvedMethod = method != null && !method.isBlank() ? method : String.valueOf(resolved.get("method"));
                 if (!List.of("QR", "MANUAL").contains(resolvedMethod)) resolvedMethod = "QR";
-                Timestamp now = Timestamp.valueOf(Times.now());
                 jdbc.update("""
                     INSERT INTO checkin_record(id,tenant_id,event_id,participant_id,checkin_round,status,
-                      checked_in_at,checked_in_by,method,command_id)
-                    VALUES(?,?,?,?,?, 'VALID', ?,?,?,?)
+                      checked_in_at,checked_in_by,method,command_id,authorized_by_request_id)
+                    VALUES(?,?,?,?,?, 'VALID', ?,?,?,?,?)
                     """, checkinId, event.tenantId(), event.id(), participantId, checkinRound, now, actor.id(),
-                    resolvedMethod, cmd.id());
-                jdbc.update("""
+                    resolvedMethod, cmd.id(), reentry ? requestId : null);
+                int upd = jdbc.update("""
                     UPDATE participant SET checked_in=1, checked_in_at=?, checked_in_by=?, version=version+1,
-                      updated_by=?, updated_at=? WHERE id=? AND checked_in=0
-                    """, now, actor.id(), actor.id(), now, participantId);
+                      updated_by=?, updated_at=? WHERE tenant_id=? AND event_id=? AND id=? AND checked_in=0
+                    """, now, actor.id(), actor.id(), now, event.tenantId(), event.id(), participantId);
+                if (upd != 1) throw ApiException.conflict("CONCURRENT_CHECKIN", "签到状态已被并发修改，请重试");
+                if (reentry) {
+                    reentryConsume.consume(event, requestId, cmd.id(), actor.id());
+                }
                 boolean autoQueue = settingsQueueOnCheckin(event.settingsJson());
                 if (autoQueue) {
                     enqueueWaiting(event, participantId, checkinId, checkinRound,
-                        ((Number) row.get("stage_round")).intValue(), cmd.id(), actor.id());
+                        currentStageRound, cmd.id(), actor.id());
                 }
                 audit.success(event, "CHECKIN", "PARTICIPANT", participantId, participantId, "OK",
-                    Map.of("method", resolvedMethod, "checkinRound", checkinRound));
+                    Map.of("method", resolvedMethod, "checkinRound", checkinRound, "reentry", reentry));
                 outbox.append(event, cmd.id(), "PARTICIPANT", participantId, (long) checkinRound,
                     "event.checkin.completed", "event.checkin.completed",
                     Map.of("participantId", participantId, "name", row.get("name"), "checkedInAt", Times.iso(Times.now())));
@@ -89,6 +135,7 @@ public class CheckinService {
                 out.put("participant", view);
                 out.put("checkedInAt", Times.iso(now.toLocalDateTime()));
                 out.put("autoQueued", autoQueue);
+                out.put("reentry", reentry);
                 return out;
             });
     }

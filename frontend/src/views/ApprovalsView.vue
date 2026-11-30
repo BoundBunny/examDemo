@@ -57,6 +57,15 @@ async function act(id: string, kind: 'approve' | 'reject' | 'revoke') {
   }
 }
 
+async function copyRequestId(id: string) {
+  try {
+    await navigator.clipboard.writeText(id);
+    toast.success('许可编号已复制，可在签到台/入队页粘贴使用');
+  } catch {
+    toast.warn(`请手动复制许可编号：${id}`);
+  }
+}
+
 onMounted(load);
 </script>
 
@@ -132,6 +141,7 @@ onMounted(load);
                   <button class="btn gold sm" :disabled="busyId === r.id" @click="act(r.id, 'approve')">批准放行</button>
                 </template>
                 <template v-else-if="r.status === 'APPROVED'">
+                  <button class="btn soft sm" :disabled="busyId === r.id" @click="copyRequestId(r.id)"><Icon name="copy" />复制许可编号</button>
                   <button class="btn ghost sm" :disabled="busyId === r.id" @click="act(r.id, 'revoke')">撤销授权</button>
                 </template>
                 <span v-else class="fs12 muted">已于 {{ fmtDateTime(r.approvedAt) }} 处理</span>

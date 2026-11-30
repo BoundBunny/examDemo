@@ -32,16 +32,30 @@ public class StageService {
     private final AuditService audit;
     private final OutboxService outbox;
     private final ObjectMapper mapper;
+    private final com.lixu.ceremony.event.ReentryConsumeService reentryConsume;
 
     public StageService(JdbcTemplate jdbc, QrService qr, ParticipantService participants,
-                        CommandService commands, AuditService audit, OutboxService outbox, ObjectMapper mapper) {
+                        CommandService commands, AuditService audit, OutboxService outbox, ObjectMapper mapper,
+                        com.lixu.ceremony.event.ReentryConsumeService reentryConsume) {
         this.jdbc = jdbc; this.qr = qr; this.participants = participants;
         this.commands = commands; this.audit = audit; this.outbox = outbox; this.mapper = mapper;
+        this.reentryConsume = reentryConsume;
     }
 
     public CommandService.Outcome enqueue(Authz.EventInfo event, String idempotencyKey, String token, String code) {
+        return enqueue(event, idempotencyKey, token, code, null);
+    }
+
+    /**
+     * @param requestId 可选。STAGE_QUEUE 类重扫许可：正常入队不需要；对"已完成/已上台/未释放队列记录"者重新入队，
+     *                  必须提供获批的 requestId，本方法会在同一事务内释放旧队列占位、推进 stage_round 并消费许可。
+     */
+    public CommandService.Outcome enqueue(Authz.EventInfo event, String idempotencyKey, String token, String code, String requestId) {
         String ref = token != null && !token.isBlank() ? token : (code == null ? "" : code);
-        return commands.execute(event, "STAGE_ENQUEUE", idempotencyKey, Map.of("ref", ref),
+        java.util.Map<String, Object> reqObj = new java.util.LinkedHashMap<>();
+        reqObj.put("ref", ref);
+        if (requestId != null && !requestId.isBlank()) reqObj.put("requestId", requestId);
+        return commands.execute(event, "STAGE_ENQUEUE", idempotencyKey, reqObj,
             cmd -> {
                 CurrentUser actor = SecurityUtils.current();
                 Map<String, Object> resolved = qr.resolve(event, ref);
@@ -50,49 +64,99 @@ public class StageService {
                 if (((Number) p.get("checked_in")).intValue() != 1) {
                     throw ApiException.conflict("NOT_CHECKED_IN", "该参与者尚未签到，不能加入舞台队列");
                 }
+                boolean reentry = requestId != null && !requestId.isBlank();
                 List<Map<String, Object>> open = jdbc.queryForList("""
                     SELECT id,status FROM stage_queue
                     WHERE tenant_id=? AND event_id=? AND participant_id=? AND released_by_request_id IS NULL AND deleted=0
                     """, event.tenantId(), event.id(), participantId);
-                if (!open.isEmpty()) {
+                int currentStageRound = ((Number) p.get("stage_round")).intValue();
+                int currentCheckinRound = ((Number) p.get("checkin_round")).intValue();
+                Timestamp now = Timestamp.valueOf(Times.now());
+
+                if (!open.isEmpty() && !reentry) {
                     String st = String.valueOf(open.get(0).get("status"));
                     switch (st) {
                         case "WAITING" -> throw ApiException.conflict("ALREADY_QUEUED", "该参与者已在等候队列中");
                         case "ON_STAGE" -> throw ApiException.conflict("ALREADY_ON_STAGE", "该参与者正在台上");
-                        case "DONE" -> throw ApiException.conflict("ALREADY_DONE", "该参与者已完成上台");
+                        case "DONE" -> throw ApiException.conflict("ALREADY_DONE", "该参与者已完成上台；如需重新上台请申请管理员重扫许可");
                         default -> throw ApiException.conflict("ALREADY_QUEUED", "该参与者已有未释放的队列记录，需管理员审批重扫");
                     }
                 }
-                List<Map<String, Object>> ci = jdbc.queryForList("""
-                    SELECT id,checkin_round FROM checkin_record
-                    WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='VALID'
-                    """, event.tenantId(), event.id(), participantId);
-                if (ci.isEmpty()) throw ApiException.conflict("NOT_CHECKED_IN", "找不到有效的签到记录");
-                String checkinId = String.valueOf(ci.get(0).get("id"));
-                int checkinRound = ((Number) ci.get(0).get("checkin_round")).intValue();
-                int stageRound = ((Number) p.get("stage_round")).intValue();
+
+                int checkinRound;
+                int stageRound;
+                if (reentry) {
+                    if (open.isEmpty()) {
+                        throw ApiException.conflict("NO_OPEN_QUEUE", "该参与者没有需要释放的队列记录，无需重扫，请直接入队");
+                    }
+                    // 锁定+校验获批许可（双基准轮次须与当前一致）
+                    reentryConsume.lockApproved(event, requestId, "STAGE_QUEUE", participantId,
+                        currentCheckinRound, currentStageRound);
+                    // 释放旧队列占位（释放 uk_stage_admission），标记 released_by_request_id
+                    for (Map<String, Object> item : open) {
+                        jdbc.update("""
+                            UPDATE stage_queue SET released_by_request_id=?, released_at=?, version=version+1
+                            WHERE tenant_id=? AND event_id=? AND id=?
+                            """, requestId, now, event.tenantId(), event.id(), item.get("id"));
+                    }
+                    stageRound = currentStageRound + 1;
+                    int bumped = jdbc.update("""
+                        UPDATE participant SET stage_round=stage_round+1, stage_status='WAITING', version=version+1
+                        WHERE tenant_id=? AND event_id=? AND id=? AND stage_round=?
+                        """, event.tenantId(), event.id(), participantId, currentStageRound);
+                    if (bumped != 1) throw ApiException.conflict("CONCURRENT_ENQUEUE", "舞台轮次已被并发修改，请重试");
+                    // 重新取有效签到（重扫签到后轮次已更新，需与当前有效签到一致）
+                    List<Map<String, Object>> ci2 = jdbc.queryForList("""
+                        SELECT id,checkin_round FROM checkin_record
+                        WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='VALID'
+                        """, event.tenantId(), event.id(), participantId);
+                    if (ci2.isEmpty()) throw ApiException.conflict("NOT_CHECKED_IN", "找不到有效的签到记录");
+                    checkinRound = ((Number) ci2.get(0).get("checkin_round")).intValue();
+                } else {
+                    List<Map<String, Object>> ci = jdbc.queryForList("""
+                        SELECT id,checkin_round FROM checkin_record
+                        WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='VALID'
+                        """, event.tenantId(), event.id(), participantId);
+                    if (ci.isEmpty()) throw ApiException.conflict("NOT_CHECKED_IN", "找不到有效的签到记录");
+                    checkinRound = ((Number) ci.get(0).get("checkin_round")).intValue();
+                    stageRound = currentStageRound;
+                }
+
+                String checkinId;
+                {
+                    List<Map<String, Object>> ci = jdbc.queryForList("""
+                        SELECT id FROM checkin_record
+                        WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='VALID'
+                        """, event.tenantId(), event.id(), participantId);
+                    if (ci.isEmpty()) throw ApiException.conflict("NOT_CHECKED_IN", "找不到有效的签到记录");
+                    checkinId = String.valueOf(ci.get(0).get("id"));
+                }
                 Integer max = jdbc.queryForObject(
                     "SELECT COALESCE(MAX(queue_position),0) FROM stage_queue WHERE event_id=? AND status='WAITING'",
                     Integer.class, event.id());
                 long position = (max == null ? 0 : max) + 1;
-                Timestamp now = Timestamp.valueOf(Times.now());
                 String queueId = Crypto.uuid7();
                 jdbc.update("""
                     INSERT INTO stage_queue(id,tenant_id,event_id,participant_id,checkin_record_id,checkin_round,
-                      stage_round,status,queue_position,queued_at,enqueued_by,command_id)
-                    VALUES(?,?,?,?,?,?,?, 'WAITING', ?,?,?,?)
+                      stage_round,status,queue_position,queued_at,enqueued_by,command_id,authorized_by_request_id)
+                    VALUES(?,?,?,?,?,?,?, 'WAITING', ?,?,?,?,?)
                     """, queueId, event.tenantId(), event.id(), participantId, checkinId, checkinRound, stageRound,
-                    position, now, actor.id(), cmd.id());
-                jdbc.update("UPDATE participant SET stage_status='WAITING', version=version+1 WHERE id=?", participantId);
+                    position, now, actor.id(), cmd.id(), reentry ? requestId : null);
+                jdbc.update("UPDATE participant SET stage_status='WAITING', version=version+1 WHERE tenant_id=? AND event_id=? AND id=?",
+                    event.tenantId(), event.id(), participantId);
+                if (reentry) {
+                    reentryConsume.consume(event, requestId, cmd.id(), actor.id());
+                }
                 bumpVersions(event.id(), true, false, now);
                 audit.success(event, "STAGE_ENQUEUE", "PARTICIPANT", participantId, participantId, "OK",
-                    Map.of("queuePosition", position));
+                    Map.of("queuePosition", position, "reentry", reentry));
                 outbox.append(event, cmd.id(), "STAGE_QUEUE", queueId, position, "event.stage.changed",
                     "event.stage.changed", Map.of("participantId", participantId, "name", p.get("name")));
                 Map<String, Object> out = new LinkedHashMap<>();
                 out.put("queueItemId", queueId);
                 out.put("position", position);
                 out.put("queuePosition", position);
+                out.put("reentry", reentry);
                 out.put("participant", participants.get(event, participantId));
                 return out;
             });

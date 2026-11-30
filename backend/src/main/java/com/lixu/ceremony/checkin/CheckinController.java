@@ -39,7 +39,8 @@ public class CheckinController {
         String method = body.get("method") == null ? null : String.valueOf(body.get("method"));
         String token = body.get("token") == null ? null : String.valueOf(body.get("token"));
         String code = body.get("code") == null ? null : String.valueOf(body.get("code"));
-        CommandService.Outcome outcome = checkin.checkin(e, idemKey, token, code, method);
+        String requestId = body.get("requestId") == null ? null : String.valueOf(body.get("requestId"));
+        CommandService.Outcome outcome = checkin.checkin(e, idemKey, token, code, method, requestId);
         return ResponseEntity.status(outcome.httpStatus()).body(outcome.body());
     }
 

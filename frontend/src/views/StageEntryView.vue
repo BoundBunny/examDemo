@@ -26,6 +26,7 @@ const participant = ref<Participant | null>(null);
 const errorCode = ref('');
 const errorMessage = ref('');
 const queueResult = ref<{ position: number; joinedAt: string } | null>(null);
+const reentryRequestId = ref('');
 
 function go(s: Step) {
   step.value = s;
@@ -35,6 +36,7 @@ function go(s: Step) {
     errorCode.value = '';
     errorMessage.value = '';
     queueResult.value = null;
+    reentryRequestId.value = '';
   }
 }
 
@@ -60,7 +62,9 @@ async function doEnqueue() {
   if (!participant.value) return;
   enqueuing.value = true;
   try {
-    const res = await stageApi.enqueue(eventId.value, { code: participant.value.code });
+    const body: { code?: string; requestId?: string } = { code: participant.value.code };
+    if (reentryRequestId.value.trim()) body.requestId = reentryRequestId.value.trim();
+    const res = await stageApi.enqueue(eventId.value, body);
     queueResult.value = { position: res.position, joinedAt: new Date().toISOString() };
     step.value = 'success';
   } catch (e) {
@@ -222,6 +226,10 @@ function goCheckin() {
                 <div class="code-row"><span>已完成上台流程</span><code>ALREADY_DONE</code></div>
                 <div class="code-row"><span>需重扫审批</span><code>RESCAN_APPROVAL_REQUIRED</code></div>
               </div>
+            </div>
+            <div class="entry-card">
+              <div class="field"><label>重扫许可编号</label><input v-model="reentryRequestId" class="input mono" placeholder="已完成上台/在台者需管理员批准后可重新入队" /></div>
+              <button class="btn gold block mt12" :disabled="enqueuing || !reentryRequestId.trim()" @click="doEnqueue"><Icon name="checkCircle" />{{ enqueuing ? '提交中…' : '凭许可重新入队' }}</button>
             </div>
           </div>
           <div class="entry-foot">

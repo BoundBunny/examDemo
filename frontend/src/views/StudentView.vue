@@ -8,6 +8,7 @@ import { fmtDateTime } from '../utils/format';
 import { toast, toastError } from '../composables/toast';
 import StatusPill from '../components/StatusPill.vue';
 import Modal from '../components/Modal.vue';
+import brandMarkDark from '../assets/brand/sp-icon.png';
 
 const router = useRouter();
 const events = ref<StudentEvent[]>([]);
@@ -139,7 +140,7 @@ onBeforeUnmount(() => { generation++; if (poll) clearInterval(poll); releaseQr()
 <template>
   <div class="student-page">
     <header class="student-header">
-      <div class="row"><span class="brand-mark">礼</span><div><b>礼序 · 我的典礼</b><div class="fs12 muted">{{ authState.user?.displayName }} · 学生中心</div></div></div>
+      <div class="row"><span class="brand-mark brand-mark-sp"><img :src="brandMarkDark" alt="SP" /></span><div><b>SIGNATURE · 我的典礼</b><div class="fs12 muted">{{ authState.user?.displayName }} · 学生中心</div></div></div>
       <div class="row gap8"><button class="btn ghost sm" @click="openPassword">修改密码</button><button class="btn ghost sm" @click="signOut">退出登录</button></div>
     </header>
     <main class="student-main">

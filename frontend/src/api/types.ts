@@ -163,6 +163,45 @@ export interface PlatformAuditEntry {
   createdAt: string;
 }
 
+export interface PlatformOverview {
+  tenants: number;
+  activeTenants: number;
+  events: number;
+  users: number;
+  participants: number;
+  checkedIn: number;
+  byTenant: PlatformTenantStat[];
+}
+
+export interface PlatformTenantStat {
+  id: string;
+  code: string;
+  name: string;
+  plan: string;
+  status: string;
+  eventCount: number;
+  userCount: number;
+  participantCount: number;
+  checkedInCount: number;
+}
+
+export interface PlatformAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  status: number;
+  lastLoginAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface PlatformAccountResult {
+  userId: string;
+  username: string;
+  displayName: string;
+  password: string;
+  generatedPassword: boolean;
+}
+
 export interface StaffCandidate {
   userId: string;
   username: string;

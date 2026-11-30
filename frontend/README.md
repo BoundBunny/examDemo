@@ -90,3 +90,22 @@ src/
 - 大屏页（`/events/:eventId/display`）为公开路由：可用 `?token=<设备令牌>` 传入展示设备令牌；无令牌时回退使用登录令牌。后端未就绪时页面保持结构并显示「等待连接」。
 - 若某接口后端尚未实现，页面会展示空状态或原型静态内容，不阻断其它功能；返回值均按 `{ data: ... }` 解包。
 - 后端返回字段以 `src/api/types.ts` 中的契约为准；若实现有差异，请同步调整 `types.ts` 与对应 `api/client.ts`。
+
+## Keynote 发布会风格（登录页 / 现场大屏）
+
+登录页（`/login`、`/student/login`）与现场大屏（`/events/:eventId/display`）采用独立于暖米色后台的「纯黑发布会」视觉，定义在 `src/styles/keynote.css`，全部样式以 `.kn` 作用域前缀隔离，不影响其余页面。
+
+设计规范（对应 `design.md`）：
+
+- 纯黑舞台 `#000000`，唯一强调色电蓝 `#2997ff`（hover `#0071e3`），主文字 `#f5f5f7`，次级 `#86868b`，石墨卡片 `#1d1d1f`，边框 `rgba(255,255,255,.10)`。
+- 字体 SF Pro Display（回退 -apple-system / Helvetica Neue / 系统字体）；大字号、负字距标题。
+- 组件：玻璃导航（48px 高、黑 72% + 24px 模糊 + 底部 1px 白描边）、荧光胶囊按钮、深灰输入（聚焦转电蓝、无外环）、石墨规格卡（24px 圆角、32px 内距）。
+
+滚动擦洗帧序列 `src/components/ScrubStage.vue`（登录页下方）：
+
+- 外层 3.4×100vh，内层 `position: sticky` 100vh Canvas 覆盖层；在 `requestAnimationFrame` 中每帧只读一次 `scrollY`（不读 `getBoundingClientRect` 布局），DPR 封顶 2。
+- 帧为 Canvas **程序化占位**（21×21 二维码网格随进度逐格点亮 + 电蓝扫光带 + 辉光），可后续替换为真实 WebP 帧序列（懒加载，绝不预载全部帧）。
+- `prefers-reduced-motion` 时只绘制最终关键帧；关键文字（标题 / 副文）始终在 Canvas 之外的 DOM 层。
+- 调试：URL 追加 `?scrub=<0~1>` 挂载后滚动到该进度；`?scrubprog=<0~1>` 直接渲染到该进度；`?noscrub=1` 关闭故事区（便于截图登录首屏）。
+
+`frontend/shot-scroll.cjs` 为无头截图小工具（Node 22+ 全局 WebSocket 直连 Chrome DevTools Protocol）：`node shot-scroll.cjs <url> <scrollY> <out.png> [width] [height]`。

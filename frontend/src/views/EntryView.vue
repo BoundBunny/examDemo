@@ -27,6 +27,29 @@ const confirming = ref(false);
 const participant = ref<Participant | null>(null);
 const checkedInAt = ref('');
 const errorCode = ref('');
+const requestIdInput = ref('');
+const reentryBusy = ref(false);
+
+async function retryWithRequest() {
+  const rid = requestIdInput.value.trim();
+  if (!rid) return;
+  reentryBusy.value = true;
+  try {
+    const res = scannedToken.value
+      ? await scanApi.checkin(eventId.value, { token: scannedToken.value, method: 'QR', requestId: rid })
+      : await scanApi.checkin(eventId.value, { code: participant.value?.code, method: 'MANUAL', requestId: rid });
+    checkedInAt.value = res.checkedInAt;
+    participant.value = res.participant;
+    recent.value.unshift({ name: res.participant.name, desc: `${res.participant.code} · 重扫签到成功` });
+    step.value = 'success';
+  } catch (e) {
+    const codeErr = (e as { code?: string }).code || 'ERROR';
+    errorCode.value = codeErr;
+    toastError(e);
+  } finally {
+    reentryBusy.value = false;
+  }
+}
 
 interface RecentRow {
   name: string;
@@ -245,7 +268,11 @@ function goApprovals() {
             </div>
             <div class="entry-card" style="background: #fbf3e1; border-color: var(--gold-soft); display: flex; gap: 10px; align-items: flex-start">
               <Icon name="info" style="color: var(--gold-ink); flex: 0 0 16px; margin-top: 1px" />
-              <div class="fs12" style="color: #7a5a22; line-height: 1.6">如确需重扫，请由管理员在「重扫审批」中开具一次性许可（15 分钟内有效）。</div>
+              <div class="fs12" style="color: #7a5a22; line-height: 1.6">如确需重扫，请由管理员在「重扫审批」中开具一次性许可（15 分钟内有效），并将许可编号填入下方。</div>
+            </div>
+            <div class="entry-card">
+              <div class="field"><label>重扫许可编号</label><input v-model="requestIdInput" class="input mono" placeholder="粘贴管理员批准后的 requestId" /></div>
+              <button class="btn gold block mt12" :disabled="reentryBusy || !requestIdInput.trim()" @click="retryWithRequest"><Icon name="checkCircle" />{{ reentryBusy ? '提交中…' : '凭许可重新签到' }}</button>
             </div>
           </div>
           <div class="entry-foot">

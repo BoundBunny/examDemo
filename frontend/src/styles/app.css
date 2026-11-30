@@ -114,6 +114,8 @@ h1,h2,h3,h4,p{margin:0}
   box-shadow:0 8px 18px -8px rgba(201,164,99,.7), inset 0 1px 0 rgba(255,255,255,.45);
   letter-spacing:-1px;
 }
+.brand-mark-sp{padding:0;overflow:hidden;background:none;box-shadow:0 8px 18px -8px rgba(0,0,0,.6)}
+.brand-mark-sp img{width:100%;height:100%;object-fit:cover;border-radius:13px;display:block}
 .brand-text{display:flex;flex-direction:column;line-height:1.15}
 .brand-text strong{font-family:var(--serif);font-size:21px;letter-spacing:4px;color:#F3E9D2;font-weight:600}
 .brand-text span{font-size:8px;letter-spacing:1.4px;color:#8394A8;margin-top:4px;text-transform:uppercase;white-space:nowrap}

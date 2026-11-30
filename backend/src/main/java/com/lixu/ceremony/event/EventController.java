@@ -80,6 +80,27 @@ public class EventController {
         return ResponseEntity.ok(ApiResponse.data(items));
     }
 
+    @GetMapping("/me/active-event")
+    public ResponseEntity<Object> activeEvent() {
+        CurrentUser cu = SecurityUtils.current();
+        if (cu.platformAdmin()) {
+            throw ApiException.forbidden("平台管理员不直接操作租户现场业务");
+        }
+        if (cu.student()) {
+            throw ApiException.forbidden("学生账号仅可查看本人二维码与状态");
+        }
+        String activeId = jdbc.query("""
+            SELECT e.id FROM event e
+            WHERE e.tenant_id=? AND e.deleted=0
+            ORDER BY e.starts_at DESC LIMIT 1
+            """, (rs, i) -> rs.getString("id"), cu.tenantId()).stream().findFirst().orElse(null);
+        if (activeId == null) {
+            throw ApiException.badRequest("NO_ACTIVE_EVENT", "尚未创建活动，请先前往「活动管理」创建或选择一个活动");
+        }
+        Authz.EventInfo e = authz.requireEventAccess(activeId);
+        return ResponseEntity.ok(ApiResponse.data(authz.eventView(e)));
+    }
+
     @GetMapping("/events/{eventId}")
     public ResponseEntity<Object> getEvent(@PathVariable String eventId) {
         Authz.EventInfo e = authz.requireEventAccess(eventId);

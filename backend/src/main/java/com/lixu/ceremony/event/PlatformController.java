@@ -53,4 +53,19 @@ public class PlatformController {
     public ResponseEntity<Object> audit(@RequestParam(defaultValue = "100") int limit) {
         return ResponseEntity.ok(ApiResponse.data(platform.audit(limit)));
     }
+
+    @GetMapping("/overview")
+    public ResponseEntity<Object> overview() {
+        return ResponseEntity.ok(ApiResponse.data(platform.overview()));
+    }
+
+    @GetMapping("/accounts")
+    public ResponseEntity<Object> accounts() {
+        return ResponseEntity.ok(ApiResponse.data(platform.platformAccounts()));
+    }
+
+    @PostMapping("/accounts")
+    public ResponseEntity<Object> createAccount(@RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(201).body(ApiResponse.data(platform.createPlatformAccount(body)));
+    }
 }

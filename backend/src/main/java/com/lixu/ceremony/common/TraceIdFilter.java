@@ -25,6 +25,20 @@ public class TraceIdFilter extends OncePerRequestFilter {
         }
         MDC.put("traceId", traceId);
         response.setHeader("X-Trace-Id", traceId);
+        // SPA 入口 (index.html / 任意 history 路由) 绝不缓存：发布新构建后浏览器总拿到最新
+        // index.html，进而引用最新 hash 的 JS/CSS，避免旧资源残留导致的“登录后卡住”。
+        String uri = request.getRequestURI();
+        boolean isSpaEntry = "GET".equalsIgnoreCase(request.getMethod())
+                && !uri.startsWith("/api/")
+                && !uri.startsWith("/ws/")
+                && !uri.startsWith("/actuator/")
+                && !uri.contains(".");
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && (isSpaEntry || uri.equals("/") || uri.equals("/index.html"))) {
+            response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+            response.setHeader("Pragma", "no-cache");
+            response.setDateHeader("Expires", 0);
+        }
         try {
             chain.doFilter(request, response);
         } finally {

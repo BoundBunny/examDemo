@@ -56,7 +56,8 @@ public class StageController {
         Authz.EventInfo e = authz.requireAnyEventRole(eventId, Set.of("QUEUE_STAFF", "ENTRY_STAFF", "TENANT_ADMIN"));
         String token = body.get("token") == null ? null : String.valueOf(body.get("token"));
         String code = body.get("code") == null ? null : String.valueOf(body.get("code"));
-        CommandService.Outcome o = stage.enqueue(e, idem, token, code);
+        String requestId = body.get("requestId") == null ? null : String.valueOf(body.get("requestId"));
+        CommandService.Outcome o = stage.enqueue(e, idem, token, code, requestId);
         return ResponseEntity.status(o.httpStatus()).body(o.body());
     }
 
