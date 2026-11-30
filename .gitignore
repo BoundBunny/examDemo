@@ -49,3 +49,6 @@ playwright-report/
 # ---- local-only dev artifacts ----
 /scripts/
 /shot-*.png
+
+# ---- legacy demo ----
+/app/

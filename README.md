@@ -132,6 +132,8 @@ mvn test
 - [03-安全与异步性分析及建议](docs/03-安全与异步性分析及建议.md)
 - [04-设计评审与落地建议](docs/04-设计评审与落地建议.md)
 - [05-按优先级开工计划与Docker数据目录](docs/05-按优先级开工计划与Docker数据目录.md)
+- [06-运行监控备份与故障恢复](docs/06-运行监控备份与故障恢复.md)
+- [07-P1验收与压测报告](docs/07-P1验收与压测报告.md)
 
 ## P1 进度
 
@@ -139,7 +141,7 @@ mvn test
 - **P1-02 完整队列调整（首批已完成）**：skip / resume / dequeue / move 上移下移；两阶段正整数停车位交换 + queueVersion 递增 + 审计。
 - **P1-03 手机摄像头扫码（代码完成，待真机验收）**：`CameraScanner.vue` 优先 `BarcodeDetector`、降级 `jsQR`，释放全部 tracks；签到/入队支持扫码与手输双通道。
 - **P1-04 监控 / 备份 / 故障恢复（已完成并实测）**：`scripts/backup-mysql.ps1`、`restore-mysql.ps1`、`healthcheck.ps1` + `docs/06-运行监控备份与故障恢复.md`；隔离恢复演练 participants=24/checked_in=12。
-- **P1-05 容量压测（首轮通过）**：`scripts/loadtest.mjs`，30 QPS×60s，p95≈9.7ms、p99≈14ms、错误率 0；5000 人数据集与写路径压测待补，详见 `docs/07-P1验收与压测报告.md`。
+- **P1-05 容量压测（已完成）**：`scripts/loadtest.mjs`（读路径）与 `scripts/loadtest-write.mjs`（写路径）；5000 人名册下 30 QPS×60s 读 p95≈16ms/p99≈20ms、500 次/分钟签到写入全部成功、同一参与者 20 并发仅 1 成功。详见 `docs/07-P1验收与压测报告.md`。
 
 P1 后续可继续补：导入失败行修正重提、批量原码 PDF 打印、队列拖拽排序、真实设备扫码链路回归。
 
