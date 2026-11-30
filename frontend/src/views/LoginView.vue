@@ -8,25 +8,26 @@ import { toast, toastError } from '../composables/toast';
 const router = useRouter();
 const route = useRoute();
 const studentMode = computed(() => route.name === 'student-login');
+const activeRole = ref(0);
+const platformMode = computed(() => !studentMode.value && activeRole.value === 0);
 const tenantCode = ref('');
 
 const username = ref('');
 const password = ref('');
 const remember = ref(true);
 const loading = ref(false);
-const activeRole = ref(0);
 
 const demoAccounts = [
+  { label: '平台管理员', username: 'platform', password: 'platform123', role: 'PLATFORM_ADMIN', desc: '租户与租户管理员' },
   { label: '运营管理员', username: 'admin', password: 'admin123', role: 'TENANT_ADMIN', desc: '全部运营能力' },
   { label: '签到工作人员', username: 'staff1', password: 'staff123', role: 'ENTRY_STAFF', desc: '签到台 / 名录' },
   { label: '舞台工作人员', username: 'staff2', password: 'staff123', role: 'STAGE_STAFF', desc: '舞台控制 / 大屏' },
-  { label: '平台管理员', username: 'platform', password: 'platform123', role: 'PLATFORM_ADMIN', desc: '租户管理' },
 ];
 
 function fill(acc: (typeof demoAccounts)[number]) {
   username.value = acc.username;
   password.value = acc.password;
-  activeRole.value = ['TENANT_ADMIN', 'ENTRY_STAFF', 'STAGE_STAFF'].indexOf(acc.role);
+  activeRole.value = acc.role === 'PLATFORM_ADMIN' ? 0 : acc.role === 'TENANT_ADMIN' ? 1 : 2;
 }
 
 async function submit() {
@@ -90,13 +91,14 @@ async function submit() {
         </div>
 
         <div v-if="!studentMode" class="role-tabs mt20">
-          <div class="role-tab" :class="{ active: activeRole === 0 }" @click="activeRole = 0">运营管理员</div>
-          <div class="role-tab" :class="{ active: activeRole === 1 }" @click="activeRole = 1">现场工作人员</div>
+          <div class="role-tab" :class="{ active: activeRole === 0 }" @click="activeRole = 0">平台管理员</div>
+          <div class="role-tab" :class="{ active: activeRole === 1 }" @click="activeRole = 1">运营管理员</div>
+          <div class="role-tab" :class="{ active: activeRole === 2 }" @click="activeRole = 2">现场工作人员</div>
           <router-link class="role-tab" to="/student/login">学生登录</router-link>
         </div>
 
         <form @submit.prevent="submit">
-          <div class="field">
+          <div class="field" v-if="!platformMode">
             <label for="tenant-code">院校编码{{ studentMode ? ' *' : '（同名账号需填写）' }}</label>
             <input id="tenant-code" v-model="tenantCode" class="input" placeholder="请输入管理员提供的院校编码" :required="studentMode" autocomplete="organization" />
           </div>
