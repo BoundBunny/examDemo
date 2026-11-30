@@ -115,7 +115,7 @@ const routes: RouteRecordRaw[] = [
     path: '/platform/tenants',
     name: 'tenants',
     component: () => import('../views/TenantsView.vue'),
-    meta: { navKey: 'tenants', title: '租户管理' },
+    meta: { navKey: 'tenants', title: '租户管理', platformOnly: true },
   },
   {
     path: '/:pathMatch(.*)*',
@@ -145,8 +145,11 @@ router.beforeEach(async (to) => {
   if (!loggedIn) {
     return { path: to.meta.student ? '/student/login' : '/login', query: { redirect: to.fullPath } };
   }
-  if (authState.user?.sysRole === 'STUDENT' && !to.meta.student) return '/student';
-  if (to.meta.student && authState.user?.sysRole !== 'STUDENT') return roleHome(authState.user?.sysRole);
+  const role = authState.user?.sysRole;
+  if (role === 'PLATFORM_ADMIN' && !to.meta.platformOnly) return '/platform/tenants';
+  if (role !== 'PLATFORM_ADMIN' && to.meta.platformOnly) return roleHome(role);
+  if (role === 'STUDENT' && !to.meta.student) return '/student';
+  if (to.meta.student && role !== 'STUDENT') return roleHome(role);
   return true;
 });
 

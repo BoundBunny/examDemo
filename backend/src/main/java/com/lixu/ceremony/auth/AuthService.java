@@ -237,16 +237,13 @@ public class AuthService {
     }
 
     private List<Map<String, Object>> eventsFor(CurrentUser cu) {
+        if (cu.platformAdmin()) {
+            // Platform administrators have no tenant event context.
+            return List.of();
+        }
         String sql;
         Object[] args;
-        if (cu.platformAdmin()) {
-            sql = """
-                SELECT e.id,e.tenant_id,e.code,e.name,e.venue,e.starts_at,e.ends_at,e.status,
-                       'PLATFORM_ADMIN' AS role_code,t.name AS tenant_name
-                FROM event e JOIN tenant t ON t.id=e.tenant_id WHERE e.deleted=0 ORDER BY e.starts_at DESC
-                """;
-            args = new Object[]{};
-        } else if (cu.tenantAdmin()) {
+        if (cu.tenantAdmin()) {
             sql = """
                 SELECT e.id,e.tenant_id,e.code,e.name,e.venue,e.starts_at,e.ends_at,e.status,
                        'TENANT_ADMIN' AS role_code,t.name AS tenant_name
