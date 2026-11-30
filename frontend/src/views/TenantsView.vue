@@ -137,6 +137,32 @@ async function submitAdmin() {
   finally { adminSaving.value = false; }
 }
 
+async function resetPassword(a: TenantAdmin) {
+  if (!adminTarget.value) return;
+  if (!window.confirm(`确定为「${a.displayName}」生成新的初始密码？旧密码将立即失效。`)) return;
+  try {
+    lastAdminCredential.value = await tenantApi.resetAdminPassword(adminTarget.value.id, a.id);
+    toast.success('已重置密码');
+    await loadAdmins();
+  } catch (e) { toastError(e); }
+}
+
+/* --------------------------------- delete tenant ---------------------------- */
+const deleteTarget = ref<Tenant | null>(null);
+const deleting = ref(false);
+function openDelete(t: Tenant) { deleteTarget.value = t; }
+async function confirmDelete() {
+  if (!deleteTarget.value) return;
+  deleting.value = true;
+  try {
+    const res = await tenantApi.remove(deleteTarget.value.id);
+    toast.success(`租户已删除（停用 ${res.disabledUsers} 个账号，归档 ${res.archivedEvents} 场活动）`);
+    deleteTarget.value = null;
+    await load();
+  } catch (e) { toastError(e); }
+  finally { deleting.value = false; }
+}
+
 /* --------------------------------- platform audit --------------------------- */
 const showAudit = ref(false);
 const auditRows = ref<PlatformAuditEntry[]>([]);
@@ -202,7 +228,10 @@ onMounted(load);
                   <td class="fs13 muted">{{ fmtDate(t.expiresAt) }}</td>
                   <td><StatusPill :status="t.status" /></td>
                   <td style="text-align: right">
-                    <button class="btn ghost sm" @click="openAdmins(t)"><Icon name="shield" />管理员</button>
+                    <div style="display: flex; gap: 8px; justify-content: flex-end">
+                      <button class="btn ghost sm" @click="openAdmins(t)"><Icon name="shield" />管理员</button>
+                      <button class="btn danger sm" @click="openDelete(t)"><Icon name="trash" />删除</button>
+                    </div>
                   </td>
                 </tr>
                 <tr v-if="!filtered.length">
@@ -253,13 +282,13 @@ onMounted(load);
         <div class="field"><label>管理员姓名</label><input v-model="createForm.adminDisplayName" class="input" placeholder="如 张主任" /></div>
         <div class="field"><label>登录名</label><input v-model="createForm.adminUsername" class="input" placeholder="留空自动生成 admin@院校编码" /></div>
       </div>
-      <div class="field"><label>初始密码</label><input v-model="createForm.adminPassword" class="input" type="password" placeholder="留空自动生成，仅创建后显示一次" /></div>
+      <div class="field"><label>初始密码</label><input v-model="createForm.adminPassword" class="input" type="password" placeholder="留空自动生成；平台管理员可随时在该租户管理员列表中查看" /></div>
 
       <div v-if="createdCredential" class="result-banner success" style="margin-top: 12px">
         <div>
-          <b>管理员账号已创建，请立即保存</b>
+          <b>管理员账号已创建</b>
           <div class="fs13" style="margin-top: 6px">登录名：<b>{{ createdCredential.username }}</b> · 初始密码：<b>{{ createdCredential.password }}</b></div>
-          <div class="fs12 muted" style="margin-top: 4px">首次登录后必须修改密码。</div>
+          <div class="fs12 muted" style="margin-top: 4px">该密码已加密保存，可在“管理员”列表中随时查看或重置。</div>
         </div>
       </div>
       <template #footer>
@@ -288,21 +317,27 @@ onMounted(load);
 
     <Modal :model-value="!!adminTarget" title="租户管理员" :subtitle="adminTarget ? `${adminTarget.name} · 账号管理` : ''" wide @update:model-value="(v:boolean) => { if (!v) adminTarget = null }">
       <div v-if="lastAdminCredential" class="result-banner success" style="margin-bottom: 14px">
-        <div><b>新管理员账号（仅显示一次）</b>
+        <div><b>管理员密码已更新</b>
           <div class="fs13" style="margin-top: 6px">登录名：<b>{{ lastAdminCredential.username }}</b> · 初始密码：<b>{{ lastAdminCredential.password }}</b></div>
+          <div class="fs12 muted" style="margin-top: 4px">平台管理员可在下方列表随时查看该密码；首次登录仍需修改密码。</div>
         </div>
       </div>
       <div class="table-wrap">
         <table class="tbl">
-          <thead><tr><th>管理员</th><th>登录名</th><th>状态</th><th>最近登录</th></tr></thead>
+          <thead><tr><th>管理员</th><th>登录名</th><th>初始密码</th><th>状态</th><th>最近登录</th><th style="text-align:right">操作</th></tr></thead>
           <tbody>
             <tr v-for="a in admins" :key="a.id">
               <td class="fs13">{{ a.displayName }}</td>
               <td class="fs13">@{{ a.username }}</td>
+              <td class="fs13">
+                <code v-if="a.password" class="password-value">{{ a.password }}</code>
+                <span v-else class="muted">历史账号暂未保存</span>
+              </td>
               <td><StatusPill :status="a.status === 1 ? 'ENABLED' : 'DISABLED'" /></td>
               <td class="fs13 muted">{{ fmtDate(a.lastLoginAt) }}</td>
+              <td style="text-align:right"><button class="btn ghost sm" @click="resetPassword(a)">重置密码</button></td>
             </tr>
-            <tr v-if="!admins.length"><td colspan="4" class="fs13 muted" style="text-align:center;padding:24px">{{ adminLoading ? '加载中…' : '尚未创建租户管理员' }}</td></tr>
+            <tr v-if="!admins.length"><td colspan="6" class="fs13 muted" style="text-align:center;padding:24px">{{ adminLoading ? '加载中…' : '尚未创建租户管理员' }}</td></tr>
           </tbody>
         </table>
       </div>
@@ -317,6 +352,17 @@ onMounted(load);
         <button class="btn gold" :disabled="adminSaving" @click="submitAdmin">{{ adminSaving ? '创建中…' : '创建管理员' }}</button>
       </template>
     </Modal>
+
+    <Modal :model-value="!!deleteTarget" title="删除租户" subtitle="该操作会立即停用该租户下的全部账号与活动" @update:model-value="(v:boolean) => { if (!v) deleteTarget = null }">
+      <div v-if="deleteTarget" class="fs14" style="line-height:1.8">
+        <p>确定删除租户 <b>{{ deleteTarget.name }}</b>（{{ deleteTarget.code }}）？</p>
+        <p class="muted fs13">将停用 {{ deleteTarget.userCount }} 个账号并归档 {{ deleteTarget.eventCount }} 场活动。数据会保留在平台审计中，但该租户将无法再登录或访问。</p>
+      </div>
+      <template #footer>
+        <button class="btn ghost" @click="deleteTarget = null">取消</button>
+        <button class="btn danger" :disabled="deleting" @click="confirmDelete">{{ deleting ? '删除中…' : '确认删除' }}</button>
+      </template>
+    </Modal>
   </AppShell>
 </template>
 
@@ -327,4 +373,5 @@ onMounted(load);
 .tname .nm { font-weight: 600; }
 .tname .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .divider { margin: 18px 0 14px; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
+.password-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: #f6f0e4; padding: 3px 8px; border-radius: 6px; color: var(--navy); }
 </style>

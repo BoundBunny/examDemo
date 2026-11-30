@@ -226,6 +226,9 @@ export const tenantApi = {
   admins: (tenantId: string) => get<TenantAdmin[]>(`/platform/tenants/${tenantId}/admins`),
   createAdmin: (tenantId: string, body: { username?: string; displayName?: string; password?: string }) =>
     post<TenantAdminResult>(`/platform/tenants/${tenantId}/admins`, body),
+  resetAdminPassword: (tenantId: string, userId: string) =>
+    post<TenantAdminResult>(`/platform/tenants/${tenantId}/admins/${userId}/reset-password`, {}),
+  remove: (tenantId: string) => del<{ tenantId: string; deleted: boolean; disabledUsers: number; archivedEvents: number }>(`/platform/tenants/${tenantId}`),
   audit: (limit = 100) => get<PlatformAuditEntry[]>('/platform/audit', { limit }),
 };
 

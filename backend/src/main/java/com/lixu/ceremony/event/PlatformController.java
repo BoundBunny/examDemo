@@ -38,6 +38,17 @@ public class PlatformController {
         return ResponseEntity.status(201).body(ApiResponse.data(platform.createTenantAdmin(tenantId, body)));
     }
 
+    @PostMapping("/tenants/{tenantId}/admins/{userId}/reset-password")
+    public ResponseEntity<Object> resetTenantAdminPassword(@PathVariable String tenantId,
+                                                           @PathVariable String userId) {
+        return ResponseEntity.ok(ApiResponse.data(platform.resetTenantAdminPassword(tenantId, userId)));
+    }
+
+    @DeleteMapping("/tenants/{tenantId}")
+    public ResponseEntity<Object> deleteTenant(@PathVariable String tenantId) {
+        return ResponseEntity.ok(ApiResponse.data(platform.deleteTenant(tenantId)));
+    }
+
     @GetMapping("/audit")
     public ResponseEntity<Object> audit(@RequestParam(defaultValue = "100") int limit) {
         return ResponseEntity.ok(ApiResponse.data(platform.audit(limit)));

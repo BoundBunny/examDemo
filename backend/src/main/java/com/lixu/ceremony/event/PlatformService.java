@@ -3,6 +3,7 @@ package com.lixu.ceremony.event;
 import com.lixu.ceremony.auth.SecurityUtils;
 import com.lixu.ceremony.common.ApiException;
 import com.lixu.ceremony.common.Crypto;
+import com.lixu.ceremony.common.PasswordVault;
 import com.lixu.ceremony.common.Times;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,11 +22,14 @@ public class PlatformService {
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final ObjectMapper objectMapper;
+    private final PasswordVault vault;
 
-    public PlatformService(JdbcTemplate jdbc, PasswordEncoder encoder, ObjectMapper objectMapper) {
+    public PlatformService(JdbcTemplate jdbc, PasswordEncoder encoder, ObjectMapper objectMapper,
+                           PasswordVault vault) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.objectMapper = objectMapper;
+        this.vault = vault;
     }
 
     @Transactional
@@ -67,7 +71,8 @@ public class PlatformService {
         requirePlatform();
         requireTenant(tenantId);
         return jdbc.query("""
-                SELECT u.id,u.username,u.display_name,u.status,u.last_login_at,u.created_at
+                SELECT u.id,u.username,u.display_name,u.status,u.last_login_at,u.created_at,
+                       u.must_change_password,u.initial_password_cipher
                 FROM sys_user u JOIN sys_role r ON r.id=u.role_id
                 WHERE u.tenant_id=? AND r.code='TENANT_ADMIN' AND u.deleted=0
                 ORDER BY u.created_at
@@ -77,6 +82,8 @@ public class PlatformService {
             m.put("username", rs.getString("username"));
             m.put("displayName", rs.getString("display_name"));
             m.put("status", rs.getInt("status"));
+            m.put("mustChangePassword", rs.getBoolean("must_change_password"));
+            m.put("password", vault.decrypt(rs.getString("initial_password_cipher")));
             Timestamp last = rs.getTimestamp("last_login_at");
             m.put("lastLoginAt", last == null ? null : Times.iso(last.toLocalDateTime()));
             Timestamp created = rs.getTimestamp("created_at");
@@ -85,7 +92,7 @@ public class PlatformService {
         }, tenantId);
     }
 
-    /** Creates a tenant administrator. Returns the initial password exactly once. */
+    /** Creates a tenant administrator and stores the initial password in the encrypted vault. */
     @Transactional
     public Map<String, Object> createTenantAdmin(String tenantId, Map<String, Object> body) {
         requirePlatform();
@@ -113,9 +120,11 @@ public class PlatformService {
         String roleId = jdbc.queryForObject("SELECT id FROM sys_role WHERE code='TENANT_ADMIN' AND deleted=0", String.class);
         String userId = Crypto.uuid7();
         jdbc.update("""
-                INSERT INTO sys_user(id,tenant_id,role_id,username,password_hash,must_change_password,display_name)
-                VALUES(?,?,?,?,?,1,?)
-                """, userId, tenantId, roleId, username, encoder.encode(password), displayName);
+                INSERT INTO sys_user(id,tenant_id,role_id,username,password_hash,must_change_password,
+                                    initial_password_cipher,display_name)
+                VALUES(?,?,?,?,?,1,?,?)
+                """, userId, tenantId, roleId, username, encoder.encode(password),
+                vault.encrypt(password), displayName);
         auditPlatform(tenantId, "TENANT_ADMIN_CREATED", "USER", userId,
                 Map.of("username", username, "tenantId", tenantId, "generatedPassword", generated));
         Map<String, Object> out = new LinkedHashMap<>();
@@ -125,6 +134,84 @@ public class PlatformService {
         out.put("displayName", displayName);
         out.put("password", password);
         out.put("generatedPassword", generated);
+        out.put("mustChangePassword", true);
+        return out;
+    }
+
+    /**
+     * Soft-deletes a tenant and disables all of its accounts and events. The row
+     * remains in the database (and in platform audit) so a mis-click can still be
+     * investigated and restored offline.
+     */
+    @Transactional
+    public Map<String, Object> deleteTenant(String tenantId) {
+        requirePlatform();
+        Map<String, Object> tenant = requireTenant(tenantId);
+        Integer platformUsers = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+                WHERE u.tenant_id=? AND r.code='PLATFORM_ADMIN' AND u.deleted=0
+                """, Integer.class, tenantId);
+        if (platformUsers != null && platformUsers > 0) {
+            throw ApiException.conflict("TENANT_PROTECTED", "平台管理员所属租户不可删除");
+        }
+        Timestamp now = Timestamp.valueOf(Times.now());
+        String actor = SecurityUtils.current().id();
+        int users = jdbc.update("""
+                UPDATE sys_user SET status=0,deleted=1,deleted_at=?,deleted_by=?
+                WHERE tenant_id=? AND deleted=0
+                """, now, actor, tenantId);
+        jdbc.update("""
+                UPDATE sys_refresh_token SET revoked=1, revoked_at=?
+                WHERE revoked=0 AND user_id IN (SELECT id FROM sys_user WHERE tenant_id=?)
+                """, now, tenantId);
+        int events = jdbc.update("""
+                UPDATE event SET deleted=1,deleted_at=?,deleted_by=?,status='ARCHIVED'
+                WHERE tenant_id=? AND deleted=0
+                """, now, actor, tenantId);
+        jdbc.update("""
+                UPDATE tenant SET deleted=1,deleted_at=?,deleted_by=?,status='CLOSED'
+                WHERE id=? AND deleted=0
+                """, now, actor, tenantId);
+        auditPlatform(tenantId, "TENANT_DELETED", "TENANT", tenantId,
+                Map.of("code", tenant.get("code"), "name", tenant.get("name"),
+                        "disabledUsers", users, "archivedEvents", events));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("tenantId", tenantId);
+        out.put("deleted", true);
+        out.put("disabledUsers", users);
+        out.put("archivedEvents", events);
+        return out;
+    }
+
+    /** Generates a new visible initial password for a tenant administrator. */
+    @Transactional
+    public Map<String, Object> resetTenantAdminPassword(String tenantId, String userId) {
+        requirePlatform();
+        requireTenant(tenantId);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT u.id,u.username,u.display_name FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+                WHERE u.id=? AND u.tenant_id=? AND r.code='TENANT_ADMIN' AND u.deleted=0
+                """, userId, tenantId);
+        if (rows.isEmpty()) throw ApiException.notFound("租户管理员不存在");
+        Map<String, Object> row = rows.get(0);
+        String password = Crypto.randomToken(12);
+        jdbc.update("""
+                UPDATE sys_user SET password_hash=?, initial_password_cipher=?, must_change_password=1,
+                    password_updated_at=?, failed_attempts=0, locked_until=NULL, status=1
+                WHERE id=?
+                """, encoder.encode(password), vault.encrypt(password),
+                Timestamp.valueOf(Times.now()), userId);
+        jdbc.update("UPDATE sys_refresh_token SET revoked=1, revoked_at=? WHERE user_id=? AND revoked=0",
+                Timestamp.valueOf(Times.now()), userId);
+        auditPlatform(tenantId, "TENANT_ADMIN_PASSWORD_RESET", "USER", userId,
+                Map.of("username", row.get("username"), "generatedPassword", true));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("userId", userId);
+        out.put("tenantId", tenantId);
+        out.put("username", row.get("username"));
+        out.put("displayName", row.get("display_name"));
+        out.put("password", password);
+        out.put("generatedPassword", true);
         out.put("mustChangePassword", true);
         return out;
     }

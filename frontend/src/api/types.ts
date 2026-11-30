@@ -132,6 +132,8 @@ export interface TenantAdmin {
   username: string;
   displayName: string;
   status: number;
+  mustChangePassword?: boolean;
+  password?: string | null;
   lastLoginAt?: string | null;
   createdAt?: string | null;
 }
