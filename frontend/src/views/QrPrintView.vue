@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import QrImage from '../components/QrImage.vue';
@@ -11,7 +12,7 @@ import { eventState, findEvent, syncEventList } from '../stores/events';
 import { authState } from '../stores/auth';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 const ev = computed(() => findEvent(eventId.value));
 const eventName = computed(() => ev.value?.name || '二维码打印');
 

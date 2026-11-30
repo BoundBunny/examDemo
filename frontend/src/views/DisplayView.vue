@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import { setAccessToken, stageApi } from '../api/client';
@@ -8,7 +9,7 @@ import { fmtClock } from '../utils/format';
 import { useRealtime } from '../composables/useRealtime';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 
 // A display device may arrive with its own token (?token=); use it before any request/WS.
 const qToken = (route.query.token as string) || '';
@@ -24,7 +25,10 @@ const current = computed(() => state.value?.current || null);
 const preview = computed(() => (state.value?.preview || []).slice(0, 4));
 
 const rt = useRealtime({
-  topic: () => (tenantId.value ? `/topic/tenant/${tenantId.value}/event/${eventId.value}/stage.current` : null),
+  topic: () => {
+    const event = state.value?.eventId || eventId.value;
+    return tenantId.value && event ? `/topic/tenant/${tenantId.value}/event/${event}/stage.current` : null;
+  },
 });
 
 async function load() {
@@ -56,75 +60,60 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="display">
-    <div class="disp-top">
-      <div class="ev">
-        <div class="brand-mark">礼</div>
+  <div class="kn kn-display">
+    <header class="kn-top">
+      <div class="kn-ev">
+        <div class="mk">礼</div>
         <div>
-          <b>{{ current?.college || '展望未来学院' }}</b>
+          <b>{{ current?.college || '毕业典礼现场' }}</b>
           <span>{{ state ? '毕业典礼 · 授位进行中' : '毕业典礼大屏' }}</span>
         </div>
       </div>
-      <div class="row" style="gap: 16px">
-        <div class="disp-clock">{{ clock }}</div>
-        <div class="disp-status"><span class="live" :class="{ off: !online }"></span>{{ online ? '已连接 · DISPLAY 设备' : '等待连接' }}</div>
+      <div class="kn-live">
+        <span class="dot" :class="{ off: !online }"></span>
+        {{ online ? '已连接 · DISPLAY 设备' : '等待连接' }}
       </div>
-    </div>
+    </header>
 
-    <div class="disp-body">
-      <div class="disp-main">
-        <div class="disp-kicker">Now On Stage · 正在登台</div>
-        <div class="disp-name">{{ current?.name || '等待叫号' }}</div>
-        <div class="disp-sub">
-          <span>{{ current?.college || '—' }}</span><span class="sep"></span>
-          <span>{{ current?.program || '—' }}</span><span class="sep"></span>
-          <span>第 {{ current?.stageRound || 1 }} 轮</span>
+    <main class="kn-main">
+      <section class="kn-now">
+        <div class="kn-label kn-kicker">Now On Stage · 正在登台</div>
+        <h1 class="kn-bigname" :class="{ idle: !current }">{{ current?.name || '等待叫号' }}</h1>
+        <div class="kn-nowsub" v-if="current">
+          <span>{{ current.college || '—' }}</span>
+          <span class="sep"></span>
+          <span>{{ current.program || '—' }}</span>
+          <span class="sep"></span>
+          <span>第 {{ current.stageRound || 1 }} 轮</span>
         </div>
-        <div class="disp-code">
-          <span class="badge">{{ current?.code || '—' }}</span>
+        <div class="kn-code" v-if="current">
+          <span class="badge">{{ current.code || '—' }}</span>
           <span>公开编号 · 请按此核验</span>
         </div>
-      </div>
+      </section>
 
-      <div class="disp-side">
-        <div class="ds-head">接下来 · 候场队列</div>
-        <div class="disp-queue">
-          <div v-for="(q, i) in preview" :key="q.queueItemId" class="disp-q">
+      <aside class="kn-side">
+        <div class="kn-sidehead">接下来 · 候场队列</div>
+        <div class="kn-queue">
+          <div v-for="(q, i) in preview" :key="q.queueItemId" class="kn-q">
             <span class="qn">{{ String(i + 1).padStart(2, '0') }}</span>
-            <div class="qi"><b>{{ q.name }}</b><span>{{ q.college }} · {{ q.program || '—' }}</span></div>
+            <div class="qi">
+              <b>{{ q.name }}</b>
+              <span>{{ q.college }} · {{ q.program || '—' }}</span>
+            </div>
             <span class="qs">{{ q.status === 'WAITING' ? '候场中' : '等待中' }}</span>
           </div>
-          <div v-if="!preview.length" class="disp-q" style="opacity: 0.6">
-            <span class="qn">—</span>
-            <div class="qi"><b>暂无候场</b><span>队列为空</span></div>
-            <span class="qs">—</span>
-          </div>
+          <div v-if="!preview.length" class="kn-empty">队列为空 · 暂无候场毕业生</div>
         </div>
-        <div style="margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #7e92a8; letter-spacing: 1px">
+        <div class="kn-sidefoot">
           <Icon name="users" />候场 {{ state?.waitingTotal ?? 0 }} 人 · 已完成 {{ state?.completedTotal ?? 0 }} 人
         </div>
-      </div>
-    </div>
+      </aside>
+    </main>
 
-    <div class="disp-foot">
-      <div class="disp-verse">— 铭记今日 · 奔向更远的明天 —</div>
+    <footer class="kn-foot">
+      <div class="verse">— 铭记今日 · 奔向更远的明天 —</div>
       <div class="tick"><Icon name="clock" />{{ clock }} · 启航大礼堂</div>
-    </div>
+    </footer>
   </div>
 </template>
-
-<style scoped>
-.disp-body {
-  grid-template-columns: 1.65fr 1fr;
-}
-.disp-clock {
-  font-family: var(--serif);
-  font-size: 16px;
-  color: #c9d6e3;
-  letter-spacing: 2px;
-  font-variant-numeric: tabular-nums;
-}
-.disp-status .live.off {
-  background: #b06a5a;
-}
-</style>

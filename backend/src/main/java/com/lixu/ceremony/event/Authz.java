@@ -20,15 +20,16 @@ public class Authz {
                             String settingsJson, long stateVersion, long queueVersion, long stageVersion,
                             String venue, java.sql.Timestamp startsAt, java.sql.Timestamp endsAt) {}
 
-    public EventInfo loadEvent(String eventId) {
+    public EventInfo loadEvent(String eventKey) {
         List<EventInfo> rows = jdbc.query("""
             SELECT id,tenant_id,name,code,status,settings,state_version,queue_version,stage_version,venue,starts_at,ends_at
-            FROM event WHERE id=? AND deleted=0
+            FROM event WHERE deleted=0 AND (id=? OR code=?)
             """, (rs, i) -> new EventInfo(rs.getString("id"), rs.getString("tenant_id"), rs.getString("name"),
                 rs.getString("code"), rs.getString("status"), rs.getString("settings"),
                 rs.getLong("state_version"), rs.getLong("queue_version"), rs.getLong("stage_version"),
-                rs.getString("venue"), rs.getTimestamp("starts_at"), rs.getTimestamp("ends_at")), eventId);
+                rs.getString("venue"), rs.getTimestamp("starts_at"), rs.getTimestamp("ends_at")), eventKey, eventKey);
         if (rows.isEmpty()) throw ApiException.notFound("活动不存在");
+        if (rows.size() > 1) throw ApiException.badRequest("EVENT_CODE_AMBIGUOUS", "活动编码不唯一，请使用活动 ID 访问");
         return rows.get(0);
     }
 
@@ -38,7 +39,7 @@ public class Authz {
         if (cu.student()) throw ApiException.forbidden("学生账号仅可查看本人二维码与状态");
         EventInfo e = loadEvent(eventId);
         if (cu.display()) {
-            if (!eventId.equals(cu.eventId())) throw ApiException.forbidden("大屏凭证不匹配该活动");
+            if (!e.id().equals(cu.eventId())) throw ApiException.forbidden("大屏凭证不匹配该活动");
             return e;
         }
         if (cu.platformAdmin()) throw ApiException.forbidden("平台管理员不直接操作租户现场业务");

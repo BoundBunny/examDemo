@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import CameraScanner from '../components/CameraScanner.vue';
@@ -13,7 +14,7 @@ import { authState } from '../stores/auth';
 import { avatarClass, fmtTime, initials, pct } from '../utils/format';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 const ev = computed(() => findEvent(eventId.value));
 
 const stats = ref<StatsOverview | null>(null);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import Icon from '../components/Icon.vue';
@@ -12,7 +13,7 @@ import { authState } from '../stores/auth';
 import { avatarClass, fmtDate, initials } from '../utils/format';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 
 const ev = ref<EventSummary | null>(findEvent(eventId.value) || null);
 const members = ref<Member[]>([]);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute, useRouter } from 'vue-router';
 import CameraScanner from '../components/CameraScanner.vue';
 import Icon from '../components/Icon.vue';
@@ -9,10 +10,11 @@ import { toastError } from '../composables/toast';
 import { findEvent } from '../stores/events';
 import { authState } from '../stores/auth';
 import { avatarClass, fmtDateTime, initials } from '../utils/format';
+import brandMarkLight from '../assets/brand/sp-mark-light.png';
 
 const route = useRoute();
 const router = useRouter();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 const ev = computed(() => findEvent(eventId.value));
 
 type Step = 'scan' | 'manual' | 'verify' | 'success' | 'dup' | 'invalid';
@@ -110,7 +112,7 @@ function goApprovals() {
         <!-- SCAN -->
         <template v-if="step === 'scan'">
           <div class="entry-head">
-            <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
+            <div class="eh-row"><div class="brand-mark brand-mark-sp"><img :src="brandMarkLight" alt="SP" /></div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
             <h3>毕业典礼签到</h3>
             <p>{{ ev?.name || '展望未来学院 · 毕业典礼' }}</p>
             <div class="eh-mini"><span class="pill">ENTRY 签到点 #1</span><span class="pill">{{ authState.user?.displayName || '工作人员' }} · 工作人员</span></div>
@@ -142,7 +144,7 @@ function goApprovals() {
         <!-- MANUAL -->
         <template v-else-if="step === 'manual'">
           <div class="entry-head" style="padding-bottom: 18px">
-            <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
+            <div class="eh-row"><div class="brand-mark brand-mark-sp"><img :src="brandMarkLight" alt="SP" /></div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
             <h3>手动输入编号</h3>
             <p>二维码模糊时，可输入参与者公开编号</p>
           </div>
@@ -172,7 +174,7 @@ function goApprovals() {
         <!-- VERIFY -->
         <template v-else-if="step === 'verify'">
           <div class="entry-head" style="padding-bottom: 16px">
-            <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background: rgba(228, 203, 147, 0.18); color: #ead6a9">核对中</span></div>
+            <div class="eh-row"><div class="brand-mark brand-mark-sp"><img :src="brandMarkLight" alt="SP" /></div><span class="pill" style="background: rgba(228, 203, 147, 0.18); color: #ead6a9">核对中</span></div>
             <h3>确认签到信息</h3>
             <p>请核对毕业生身份无误后确认</p>
           </div>

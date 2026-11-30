@@ -100,7 +100,7 @@ onMounted(() => {
           v-for="(e, i) in featured"
           :key="e.id"
           class="card hover"
-          :to="`/events/${e.id}`"
+          :to="`/events/${e.code}`"
           style="overflow: hidden; display: block"
         >
           <div :style="{ height: '154px', position: 'relative', background: heroGradients[i % 3], overflow: 'hidden' }">
@@ -153,8 +153,8 @@ onMounted(() => {
                 <td><StatusPill :status="e.status" /></td>
                 <td>
                   <div class="row-actions">
-                    <router-link class="btn sm ghost" :to="`/events/${e.id}`">详情</router-link>
-                    <router-link class="btn sm ghost" :to="`/events/${e.id}/participants`">名册</router-link>
+                    <router-link class="btn sm ghost" :to="`/events/${e.code}`">详情</router-link>
+                    <router-link class="btn sm ghost" :to="`/events/${e.code}/participants`">名册</router-link>
                   </div>
                 </td>
               </tr>

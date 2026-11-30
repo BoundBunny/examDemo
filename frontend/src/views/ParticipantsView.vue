@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import Icon from '../components/Icon.vue';
@@ -15,7 +16,7 @@ import { authState } from '../stores/auth';
 import { avatarClass, fmtDateTime, initials } from '../utils/format';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 const ev = computed(() => findEvent(eventId.value));
 const eventName = computed(() => ev.value?.name || '参与者名录');
 const isTenantAdmin = computed(() => authState.user?.sysRole === 'TENANT_ADMIN');

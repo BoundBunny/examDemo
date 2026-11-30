@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import StatusPill from '../components/StatusPill.vue';
@@ -11,7 +12,7 @@ import { toast, toastError } from '../composables/toast';
 import { avatarClass, fmtDate, initials } from '../utils/format';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 
 const members = ref<Member[]>([]);
 const loading = ref(true);

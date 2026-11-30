@@ -3,10 +3,11 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
-import { authApi } from '../api/client';
+import { authApi, meApi } from '../api/client';
 import { authState, logout, roleHome } from '../stores/auth';
 import { toast, toastError } from '../composables/toast';
 import { eventState, selectEvent, syncEventList } from '../stores/events';
+import brandMarkDark from '../assets/brand/sp-icon.png';
 
 const props = withDefaults(defineProps<{ crumb?: string; activeKey?: string }>(), { crumb: '' });
 const route = useRoute();
@@ -15,10 +16,17 @@ const router = useRouter();
 const drawerOpen = ref(false);
 const userMenu = ref(false);
 
-const selectedEventId = computed(() => {
-  const paramId = route.params.eventId as string | undefined;
-  return paramId || eventState.selectedId || '';
+const selectedEvent = computed(() => {
+  const raw = route.params.eventId as string | undefined;
+  return (
+    eventState.list.find((e) => e.id === raw || e.code === raw) ||
+    eventState.list.find((e) => e.id === eventState.selectedId)
+  );
 });
+const selectedEventId = computed(
+  () => selectedEvent.value?.id || (route.params.eventId as string) || eventState.selectedId || '',
+);
+const selectedEventKey = computed(() => selectedEvent.value?.code || '');
 
 interface NavItem {
   key: string;
@@ -26,6 +34,7 @@ interface NavItem {
   ic: string;
   badge?: string;
   badgeCls?: string;
+  needsEvent?: boolean;
   to: () => string;
 }
 interface NavGroup {
@@ -34,8 +43,8 @@ interface NavGroup {
 }
 
 const navGroups = computed<NavGroup[]>(() => {
-  const id = selectedEventId.value;
-  const ev = (suffix: string) => (id ? `/events/${id}${suffix}` : '/events');
+  const key = selectedEventKey.value;
+  const ev = (suffix: string) => (key ? `/events/${key}${suffix}` : '/events');
   const sysRole = authState.user?.sysRole;
   const groups: NavGroup[] = [];
   if (sysRole === 'PLATFORM_ADMIN') {
@@ -50,25 +59,25 @@ const navGroups = computed<NavGroup[]>(() => {
     items: [
       { key: 'dashboard', label: '数据看板', ic: 'grid', to: () => '/dashboard' },
       { key: 'events', label: '活动管理', ic: 'calendar', to: () => '/events' },
-      { key: 'participants', label: '参与者名录', ic: 'users', to: () => ev('/participants') },
+      { key: 'participants', label: '参与者名录', ic: 'users', needsEvent: true, to: () => ev('/participants') },
     ],
   });
   groups.push({
     label: '现场执行',
     items: [
-      { key: 'checkin', label: '签到台', ic: 'scan', to: () => ev('/checkin') },
-      { key: 'stage', label: '舞台控制', ic: 'mic', to: () => ev('/stage') },
-      { key: 'display', label: '现场大屏', ic: 'monitor', to: () => ev('/display') },
+      { key: 'checkin', label: '签到台', ic: 'scan', needsEvent: true, to: () => ev('/checkin') },
+      { key: 'stage', label: '舞台控制', ic: 'mic', needsEvent: true, to: () => ev('/stage') },
+      { key: 'display', label: '现场大屏', ic: 'monitor', needsEvent: true, to: () => ev('/display') },
     ],
   });
   groups.push({
     label: '运营管理',
     items: [
-      { key: 'approvals', label: '重扫审批', ic: 'shield', badge: '2', badgeCls: 'red', to: () => ev('/approvals') },
-      { key: 'qr-print', label: '二维码与补发', ic: 'qr', to: () => ev('/qr-print') },
-      { key: 'student-accounts', label: '学生账号', ic: 'users', to: () => ev('/student-accounts') },
-      { key: 'members', label: '成员与权限', ic: 'user', to: () => ev('/members') },
-      { key: 'audit', label: '审计日志', ic: 'history', to: () => ev('/audit') },
+      { key: 'approvals', label: '重扫审批', ic: 'shield', badge: '2', badgeCls: 'red', needsEvent: true, to: () => ev('/approvals') },
+      { key: 'qr-print', label: '二维码与补发', ic: 'qr', needsEvent: true, to: () => ev('/qr-print') },
+      { key: 'student-accounts', label: '学生账号', ic: 'users', needsEvent: true, to: () => ev('/student-accounts') },
+      { key: 'members', label: '成员与权限', ic: 'user', needsEvent: true, to: () => ev('/members') },
+      { key: 'audit', label: '审计日志', ic: 'history', needsEvent: true, to: () => ev('/audit') },
     ],
   });
   return groups;
@@ -95,21 +104,19 @@ const crumbPath = computed(() => {
 });
 
 function currentEventName(): string {
-  return eventState.list.find((e) => e.id === selectedEventId.value)?.name || '未选择活动';
+  return selectedEvent.value?.name || '未选择活动';
 }
 
 function onEventChange(e: Event) {
   const v = (e.target as HTMLSelectElement).value || null;
   selectEvent(v);
-  const cur = route.params.eventId ? `/${route.path.split('/')[2] || 'dashboard'}` : '';
+  const key = eventState.list.find((item) => item.id === v)?.code || v;
   // If we're on an event-scoped page, navigate to the new event's equivalent page.
-  if (route.params.eventId && v) {
+  if (route.params.eventId && key) {
     const tail = route.path.replace(`/events/${route.params.eventId}`, '');
-    router.push(`/events/${v}${tail}${route.query && Object.keys(route.query).length ? '' : ''}`);
-  } else if (v) {
-    router.push(`/events/${v}`);
-  } else {
-    void cur;
+    router.push(`/events/${key}${tail}`);
+  } else if (key) {
+    router.push(`/events/${key}`);
   }
 }
 
@@ -158,11 +165,30 @@ async function submitPassword() {
   }
 }
 
+// 事件域菜单：无活动时不在前端臆断，而是请求后端网关(/me/active-event)，
+// 由其抛出的业务异常(message)经统一拦截器归一化后 toast 出来。
+async function navigate(item: NavItem) {
+  drawerOpen.value = false;
+  if (item.needsEvent && !selectedEventId.value) {
+    try {
+      const ev = await meApi.activeEvent();
+      if (ev?.id) {
+        selectEvent(ev.id);
+        router.push(item.to());
+        return;
+      }
+    } catch (e) {
+      toastError(e);
+      return;
+    }
+  }
+  router.push(item.to());
+}
+
 onMounted(() => {
   syncEventList(authState.events);
   if (authState.user?.mustChangePassword) pwdOpen.value = true;
-});
-</script>
+});</script>
 
 <template>
   <div class="app">
@@ -171,24 +197,27 @@ onMounted(() => {
 
     <aside class="sidebar" :class="{ open: drawerOpen }">
       <div class="brand">
-        <div class="brand-mark">礼</div>
-        <div class="brand-text"><strong>礼序</strong><span>LIXU · Ceremony OS</span></div>
+        <div class="brand-mark brand-mark-sp"><img :src="brandMarkDark" alt="SP" /></div>
+        <div class="brand-text"><strong>SIGNATURE</strong><span>PLATFORM · Ceremony OS</span></div>
       </div>
 
       <nav class="nav">
         <template v-for="g in navGroups" :key="g.label">
           <div class="nav-label">{{ g.label }}</div>
-          <router-link
+          <a
             v-for="it in g.items"
             :key="it.key"
             class="nav-item"
             :class="{ active: active === it.key }"
-            :to="it.to()"
+            @click.prevent="navigate(it)"
+            role="button"
+            tabindex="0"
+            @keydown.enter.prevent="navigate(it)"
           >
             <Icon :name="it.ic" />
             <span>{{ it.label }}</span>
             <span v-if="it.badge" class="nav-badge" :class="it.badgeCls">{{ it.badge }}</span>
-          </router-link>
+          </a>
         </template>
       </nav>
 
@@ -215,7 +244,7 @@ onMounted(() => {
       <header class="topbar">
         <div class="crumbs">
           <button class="icon-btn bare drawer-btn" @click="drawerOpen = true"><Icon name="menu" /></button>
-          <span class="mobile-brand">礼序 · 毕业典礼</span>
+          <span class="mobile-brand">SIGNATURE · 毕业典礼</span>
           <div class="path">
             <span><Icon name="grid" /></span>
             <template v-for="(p, i) in crumbPath" :key="i">

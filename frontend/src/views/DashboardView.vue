@@ -135,8 +135,8 @@ onMounted(load);
                 </div>
               </div>
               <div style="display: flex; gap: 10px; margin-top: 4px">
-                <router-link class="btn gold sm" :to="`/events/${heroEvent.id}/checkin`"><Icon name="scan" />前往签到台</router-link>
-                <router-link class="btn ghost sm" :to="`/events/${heroEvent.id}/stage`" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); color: #e7dcc6"><Icon name="mic" />舞台控制台</router-link>
+                <router-link class="btn gold sm" :to="`/events/${heroEvent.code}/checkin`"><Icon name="scan" />前往签到台</router-link>
+                <router-link class="btn ghost sm" :to="`/events/${heroEvent.code}/stage`" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); color: #e7dcc6"><Icon name="mic" />舞台控制台</router-link>
               </div>
             </div>
           </div>
@@ -185,7 +185,7 @@ onMounted(load);
           <div class="card pad">
             <div class="sec-head">
               <div><div class="sec-title">舞台候场队列 <span class="demo-tag">演示数据</span></div><div class="sec-sub">实时同步 · 下一批上场的毕业生</div></div>
-              <router-link class="link-more" :to="`/events/${heroEvent.id}/stage`">舞台控制台<Icon name="right" /></router-link>
+              <router-link class="link-more" :to="`/events/${heroEvent.code}/stage`">舞台控制台<Icon name="right" /></router-link>
             </div>
             <div class="table-wrap">
               <table class="tbl tight">
@@ -213,7 +213,7 @@ onMounted(load);
             <div class="card pad">
               <div class="sec-head">
                 <div><div class="sec-title">实时动态</div><div class="sec-sub">最近操作</div></div>
-                <router-link class="link-more" :to="`/events/${heroEvent.id}/audit`">全部<Icon name="right" /></router-link>
+                <router-link class="link-more" :to="`/events/${heroEvent.code}/audit`">全部<Icon name="right" /></router-link>
               </div>
               <div class="feed">
                 <div v-for="(r, i) in recent" :key="i" class="feed-item">
@@ -230,7 +230,7 @@ onMounted(load);
                 <div class="grow">
                   <div class="fw6" style="font-size: 14px">重扫申请待审批</div>
                   <div class="fs12 muted mt4">需管理员确认后，现场方可对原码重新放行。</div>
-                  <router-link class="btn sm gold mt12" :to="`/events/${heroEvent.id}/approvals`">前往审批<Icon name="right" /></router-link>
+                  <router-link class="btn sm gold mt12" :to="`/events/${heroEvent.code}/approvals`">前往审批<Icon name="right" /></router-link>
                 </div>
               </div>
             </div>

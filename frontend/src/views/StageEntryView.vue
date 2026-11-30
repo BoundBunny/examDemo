@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import { scanApi, stageApi } from '../api/client';
@@ -8,10 +9,11 @@ import { toastError } from '../composables/toast';
 import { findEvent } from '../stores/events';
 import { authState } from '../stores/auth';
 import { avatarClass, fmtTime, initials } from '../utils/format';
+import brandMarkLight from '../assets/brand/sp-mark-light.png';
 
 const route = useRoute();
 const router = useRouter();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 const ev = computed(() => findEvent(eventId.value));
 
 type Step = 'scan' | 'manual' | 'verify' | 'success' | 'error';
@@ -84,7 +86,7 @@ function goCheckin() {
         <!-- SCAN -->
         <template v-if="step === 'scan'">
           <div class="entry-head">
-            <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
+            <div class="eh-row"><div class="brand-mark brand-mark-sp"><img :src="brandMarkLight" alt="SP" /></div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
             <h3>舞台入队</h3>
             <p>{{ ev?.name || '展望未来学院 · 2024 届 · 主舞台' }}</p>
             <div class="eh-mini"><span class="pill">STAGE 入队点</span><span class="pill">{{ authState.user?.displayName || '舞台工作人员' }}</span></div>
@@ -116,7 +118,7 @@ function goCheckin() {
         <!-- MANUAL -->
         <template v-else-if="step === 'manual'">
           <div class="entry-head" style="padding-bottom: 18px">
-            <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
+            <div class="eh-row"><div class="brand-mark brand-mark-sp"><img :src="brandMarkLight" alt="SP" /></div><span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>已连接</span></div>
             <h3>手动输入编号</h3>
             <p>二维码模糊时，可输入参与者公开编号</p>
           </div>
@@ -136,7 +138,7 @@ function goCheckin() {
         <!-- VERIFY -->
         <template v-else-if="step === 'verify'">
           <div class="entry-head" style="padding-bottom: 16px">
-            <div class="eh-row"><div class="brand-mark">礼</div><span class="pill" style="background: rgba(228, 203, 147, 0.18); color: #ead6a9">核对中</span></div>
+            <div class="eh-row"><div class="brand-mark brand-mark-sp"><img :src="brandMarkLight" alt="SP" /></div><span class="pill" style="background: rgba(228, 203, 147, 0.18); color: #ead6a9">核对中</span></div>
             <h3>确认入队信息</h3>
             <p>{{ participant?.checkedIn ? '已签到，可加入候场队列' : '该参与者尚未签到' }}</p>
           </div>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import Icon from '../components/Icon.vue';
@@ -14,7 +15,7 @@ import { toast, toastError } from '../composables/toast';
 import { avatarClass, fmtDateTime, fmtTime, initials } from '../utils/format';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 const participantId = computed(() => route.params.participantId as string);
 
 const p = ref<Participant | null>(null);

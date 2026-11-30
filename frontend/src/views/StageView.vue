@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import Icon from '../components/Icon.vue';
@@ -14,7 +15,7 @@ import { authState } from '../stores/auth';
 import { avatarClass, fmtTime, initials, waited } from '../utils/format';
 
 const route = useRoute();
-const eventId = computed(() => route.params.eventId as string);
+const eventId = useEventId();
 const ev = computed(() => findEvent(eventId.value));
 
 const state = ref<StageState | null>(null);
@@ -163,7 +164,10 @@ async function doEnqueue() {
 }
 
 const rt = useRealtime({
-  topic: () => (tenantId.value ? `/topic/tenant/${tenantId.value}/event/${eventId.value}/stage.current` : null),
+  topic: () => {
+    const event = state.value?.eventId || eventId.value;
+    return tenantId.value && event ? `/topic/tenant/${tenantId.value}/event/${event}/stage.current` : null;
+  },
 });
 watch(
   () => rt.lastMessage.value,

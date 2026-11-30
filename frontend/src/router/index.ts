@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { authState, bootstrapAuth, roleHome } from '../stores/auth';
+import { eventState, syncEventList } from '../stores/events';
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
@@ -150,6 +151,21 @@ router.beforeEach(async (to) => {
   if (role !== 'PLATFORM_ADMIN' && to.meta.platformOnly) return roleHome(role);
   if (role === 'STUDENT' && !to.meta.student) return '/student';
   if (to.meta.student && role !== 'STUDENT') return roleHome(role);
+
+  // Keep the event list ready before a view resolves its readable :eventId key.
+  if (authState.events.length) syncEventList(authState.events);
+  const rawEventKey = typeof to.params.eventId === 'string' ? to.params.eventId : '';
+  if (rawEventKey) {
+    const byId = eventState.list.find((item) => item.id === rawEventKey);
+    if (byId?.code && byId.code !== rawEventKey) {
+      return {
+        path: to.path.replace(`/events/${rawEventKey}`, `/events/${byId.code}`),
+        query: to.query,
+        hash: to.hash,
+        replace: true,
+      };
+    }
+  }
   return true;
 });
 
