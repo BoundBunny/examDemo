@@ -146,6 +146,14 @@ async function submit() {
 </template>
 
 <style scoped>
+.role-tabs {
+  grid-template-columns: repeat(4, 1fr) !important;
+}
+@media (max-width: 520px) {
+  .role-tabs {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
 .demo-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
