@@ -2,6 +2,8 @@ package com.lixu.ceremony.realtime;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.messaging.simp.config.ChannelRegistration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -9,6 +11,18 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @Configuration
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+    private final RealtimeAuthorization authorization;
+    private final String[] allowedOrigins;
+
+    public WebSocketConfig(RealtimeAuthorization authorization,
+                           @Value("${lixu.cors.allowed-origins}") String origins) {
+        this.authorization = authorization;
+        this.allowedOrigins = java.util.Arrays.stream(origins.split(",")).map(String::trim).toArray(String[]::new);
+    }
+
+    @Override public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(authorization);
+    }
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
         registry.enableSimpleBroker("/topic");
@@ -17,6 +31,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/ws").setAllowedOriginPatterns("*");
+        registry.addEndpoint("/ws").setAllowedOrigins(allowedOrigins);
     }
 }

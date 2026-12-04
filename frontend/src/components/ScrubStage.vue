@@ -23,7 +23,7 @@ const props = withDefaults(
     kicker: 'THE MOMENT',
     title: '授位的那一刻，',
     shadow: '全场为你定格。',
-    subtitle: '从签到入场到登台授位，礼序把每一位毕业生的高光时刻，稳稳接住。',
+    subtitle: '从签到入场到登台授位，signature pencil把每一位毕业生的高光时刻，稳稳接住。',
   },
 );
 

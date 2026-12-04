@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue';
+import { useBodyScrollLock } from '../composables/useBodyScrollLock';
 import Icon from './Icon.vue';
 
 const props = withDefaults(
@@ -18,14 +18,7 @@ function close() {
   emit('update:modelValue', false);
 }
 
-watch(
-  () => props.modelValue,
-  (v) => {
-    if (typeof document !== 'undefined') {
-      document.body.style.overflow = v ? 'hidden' : '';
-    }
-  },
-);
+useBodyScrollLock(() => props.modelValue);
 </script>
 
 <template>

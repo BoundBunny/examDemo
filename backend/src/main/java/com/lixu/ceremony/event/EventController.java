@@ -109,7 +109,7 @@ public class EventController {
 
     @GetMapping("/events/{eventId}/members")
     public ResponseEntity<Object> members(@PathVariable String eventId) {
-        authz.requireTenantAdmin(eventId);
+        Authz.EventInfo e = authz.requireTenantAdmin(eventId);
         List<Map<String, Object>> rows = jdbc.query("""
             SELECT em.user_id, em.role_code, em.enabled, em.updated_at, u.display_name, u.username
             FROM event_member em JOIN sys_user u ON u.id=em.user_id
@@ -124,7 +124,7 @@ public class EventController {
                 Timestamp ts = rs.getTimestamp("updated_at");
                 m.put("grantedAt", ts == null ? null : Times.iso(ts.toLocalDateTime()));
                 return m;
-            }, eventId);
+            }, e.id());
         return ResponseEntity.ok(ApiResponse.data(rows));
     }
 
@@ -155,20 +155,23 @@ public class EventController {
         if (!List.of("ENTRY_STAFF", "QUEUE_STAFF", "STAGE_STAFF").contains(req.roleCode())) {
             throw ApiException.badRequest("VALIDATION_ERROR", "角色不合法");
         }
-        Integer cnt = jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE id=? AND tenant_id=? AND deleted=0", Integer.class, req.userId(), e.tenantId());
+        Integer cnt = jdbc.queryForObject("""
+            SELECT COUNT(*) FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+            WHERE u.id=? AND u.tenant_id=? AND u.deleted=0 AND u.status=1 AND r.code='EVENT_STAFF' AND r.deleted=0
+            """, Integer.class, req.userId(), e.tenantId());
         if (cnt == null || cnt == 0) throw ApiException.badRequest("VALIDATION_ERROR", "用户不属于该租户");
         jdbc.update("""
             INSERT INTO event_member(tenant_id,event_id,user_id,role_code,enabled,granted_by)
             VALUES(?,?,?,?,1,?)
             ON DUPLICATE KEY UPDATE enabled=1, granted_by=VALUES(granted_by)
-            """, e.tenantId(), eventId, req.userId(), req.roleCode(), SecurityUtils.current().id());
+            """, e.tenantId(), e.id(), req.userId(), req.roleCode(), SecurityUtils.current().id());
         return ResponseEntity.ok(ApiResponse.data(Map.of("ok", true)));
     }
 
     @DeleteMapping("/events/{eventId}/members/{userId}/{roleCode}")
     public ResponseEntity<Object> removeMember(@PathVariable String eventId, @PathVariable String userId, @PathVariable String roleCode) {
-        authz.requireTenantAdmin(eventId);
-        jdbc.update("UPDATE event_member SET enabled=0 WHERE event_id=? AND user_id=? AND role_code=?", eventId, userId, roleCode);
+        Authz.EventInfo e = authz.requireTenantAdmin(eventId);
+        jdbc.update("UPDATE event_member SET enabled=0 WHERE tenant_id=? AND event_id=? AND user_id=? AND role_code=?", e.tenantId(), e.id(), userId, roleCode);
         return ResponseEntity.ok(ApiResponse.data(Map.of("ok", true)));
     }
 }

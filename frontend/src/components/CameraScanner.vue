@@ -131,7 +131,7 @@ defineExpose({ start, stop });
 
 <template>
   <div class="camera-scanner">
-    <div class="scan-frame" style="height: 300px; background: radial-gradient(circle at 50% 45%, #1b3550, #0b1826 78%)">
+    <div class="scan-frame" style="height: 300px; background: radial-gradient(circle at 50% 45%, #373a30, #0b1826 78%)">
       <video
         ref="videoEl"
         class="camera-video"
@@ -142,8 +142,9 @@ defineExpose({ start, stop });
       ></video>
       <div class="corners"><span></span><span></span><span></span><span></span></div>
       <div v-if="running" class="scan-line"></div>
+      <div v-if="!running && $slots.default" class="camera-scene"><slot /></div>
       <svg
-        v-if="!running"
+        v-else-if="!running"
         class="qrghost"
         style="width: 150px; height: 150px"
         viewBox="0 0 100 100"
@@ -164,13 +165,14 @@ defineExpose({ start, stop });
       <button v-else class="btn ghost grow" @click="stop">停止扫描</button>
     </div>
     <div v-if="message" class="fs12" style="position: relative; margin-top: 8px; color: #f0b8a8">{{ message }}</div>
-    <div v-else class="fs12" style="position: relative; margin-top: 8px; color: #8fa3ba">
+    <div v-else class="fs12" style="position: relative; margin-top: 8px; color: #b9c1a7">
       摄像头在 HTTPS 或 localhost 下可用；识别失败可直接手动输入编号。
     </div>
   </div>
 </template>
 
 <style scoped>
+.camera-scene { position:absolute; inset:0; pointer-events:none; }
 .camera-video {
   position: absolute;
   inset: 0;

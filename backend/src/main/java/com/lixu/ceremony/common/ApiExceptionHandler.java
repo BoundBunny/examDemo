@@ -61,4 +61,9 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(body("INTERNAL_ERROR", "服务器内部错误，请稍后重试或联系管理员", null));
     }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Object> handleMissingResource(Exception ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body("NOT_FOUND", "资源不存在", null));
+    }
 }

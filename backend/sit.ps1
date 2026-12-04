@@ -8,6 +8,7 @@ function Chk($name, [scriptblock]$blk) {
   return $script:last
 }
 function Api($method,$path,$token,$body,$idem){
+  if (-not $idem -and $method -in @("POST","PUT","DELETE")) { $idem = [guid]::NewGuid().ToString() }
   $h = @{}
   if($token){ $h["Authorization"] = "Bearer $token" }
   if($idem){ $h["Idempotency-Key"] = $idem }

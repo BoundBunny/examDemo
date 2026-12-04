@@ -88,6 +88,14 @@ export interface EventStatsBrief {
   checkedIn: number;
 }
 
+export interface EventInput {
+  code: string;
+  name: string;
+  venue?: string;
+  startsAt?: string;
+  endsAt?: string;
+}
+
 export interface EventSummary {
   id: string;
   code: string;

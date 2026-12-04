@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
@@ -9,7 +9,7 @@ import Modal from '../components/Modal.vue';
 import QrImage from '../components/QrImage.vue';
 import StudentAccountPanel from '../components/StudentAccountPanel.vue';
 import { authState } from '../stores/auth';
-import { participantApi } from '../api/client';
+import { participantApi, type ParticipantInput } from '../api/client';
 import type { Participant } from '../api/types';
 import { toast, toastError } from '../composables/toast';
 import { avatarClass, fmtDateTime, fmtTime, initials } from '../utils/format';
@@ -45,14 +45,52 @@ const flow = computed(() => {
   ];
 });
 
+let loadGeneration = 0;
 async function load() {
+  const generation = ++loadGeneration;
   loading.value = true;
   try {
-    p.value = await participantApi.get(eventId.value, participantId.value);
+    const participant = await participantApi.get(eventId.value, participantId.value);
+    if (generation === loadGeneration) p.value = participant;
+  } catch (e) {
+    if (generation === loadGeneration) toastError(e);
+  } finally {
+    if (generation === loadGeneration) loading.value = false;
+  }
+}
+
+const canEdit = computed(() => authState.user?.sysRole === 'TENANT_ADMIN');
+const editorOpen = ref(false);
+const saving = ref(false);
+const form = reactive<ParticipantInput>({});
+
+function openEditor() {
+  if (!p.value || !canEdit.value) return;
+  const { name, code, email, college, seatNo, program, note } = p.value;
+  Object.assign(form, { name, code, email, college, seatNo, program, note });
+  editorOpen.value = true;
+}
+
+async function saveProfile() {
+  if (saving.value || !p.value || !canEdit.value) return;
+  if (!form.name?.trim()) {
+    toast.warn('请填写姓名');
+    return;
+  }
+  const event = eventId.value;
+  const participant = participantId.value;
+  saving.value = true;
+  try {
+    const updated = await participantApi.update(event, participant, { ...form, name: form.name.trim() });
+    if (eventId.value === event && participantId.value === participant) {
+      p.value = updated;
+      editorOpen.value = false;
+      toast.success('已更新参与者资料');
+    }
   } catch (e) {
     toastError(e);
   } finally {
-    loading.value = false;
+    saving.value = false;
   }
 }
 
@@ -60,6 +98,7 @@ async function load() {
 const confirmOpen = ref(false);
 const busy = ref(false);
 async function doReissue() {
+  if (!canEdit.value) return;
   busy.value = true;
   try {
     const res = await participantApi.reissueQr(eventId.value, participantId.value);
@@ -73,15 +112,20 @@ async function doReissue() {
   }
 }
 
-onMounted(load);
+watch([eventId, participantId], () => {
+  editorOpen.value = false;
+  confirmOpen.value = false;
+  p.value = null;
+  void load();
+}, { immediate: true });
 </script>
 
 <template>
   <AppShell crumb="工作台 / 参与者名录 / 档案" active-key="participants">
     <main class="page">
-      <div class="row mb20" style="gap: 12px">
-        <router-link class="btn sm ghost" :to="`/events/${eventId}/participants`"><Icon name="right" style="transform: rotate(180deg)" />返回名录</router-link>
-        <span class="fs12 muted">参与者档案 · ID {{ p?.id || '—' }}</span>
+      <div class="pg-head">
+        <div><div class="eyebrow">Participants · 参与者名录</div><h2>参与者档案</h2><p>ID {{ p?.id || '—' }}</p></div>
+        <div class="head-actions"><router-link class="btn ghost" :to="`/events/${eventId}/participants`"><Icon name="right" style="transform: rotate(180deg)" />返回名录</router-link></div>
       </div>
 
       <div v-if="loading" class="card pad tc muted" style="padding: 40px">加载中…</div>
@@ -102,8 +146,8 @@ onMounted(load);
               <span class="pill">{{ p.program || '—' }}</span>
             </div>
           </div>
-          <div class="row" style="gap: 8px; align-self: flex-start">
-            <router-link class="btn ghost" style="background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: #eadfc8" :to="`/events/${eventId}/participants`"><Icon name="edit" />编辑资料</router-link>
+          <div v-if="canEdit" class="row" style="gap: 8px; align-self: flex-start">
+            <button type="button" class="btn ghost" style="background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: var(--accent-soft)" @click="openEditor"><Icon name="edit" />编辑资料</button>
           </div>
         </div>
 
@@ -134,6 +178,24 @@ onMounted(load);
             </div>
 
             <div class="card pad">
+              <div class="sec-head"><div class="sec-title" style="font-size: 16px">专属二维码</div><span class="pill gold">唯一</span></div>
+              <div class="qrcode-big">
+                <QrImage :key="qrKey" :event-id="eventId" :participant-id="p.id" :size="184" />
+              </div>
+              <div class="tc mt12">
+                <div class="mono fw6" style="letter-spacing: 1px; font-size: 14px">{{ p.code }}</div>
+                <div class="fs12 muted mt4">签到与舞台共用同一二维码</div>
+              </div>
+              <div v-if="canEdit" class="row mt16" style="gap: 8px">
+                <router-link class="btn sm ghost grow" :to="`/events/${eventId}/qr-print`"><Icon name="printer" />打印</router-link>
+                <button class="btn sm gold grow" @click="confirmOpen = true"><Icon name="refresh" />补发新码</button>
+              </div>
+              <div v-if="canEdit" class="fs11 muted mt12" style="line-height: 1.7; text-align: center">补发后原码自动失效；重印只读不换码。</div>
+            </div>
+          </div>
+
+          <div class="col" style="gap: 18px">
+            <div class="card pad">
               <div class="sec-head"><div><div class="sec-title">状态流转</div><div class="sec-sub">从建档到完成授位的完整链路</div></div></div>
               <div class="flowline">
                 <div v-for="f in flow" :key="f.key" class="fl-row">
@@ -145,34 +207,29 @@ onMounted(load);
               </div>
             </div>
           </div>
-
-          <div class="col" style="gap: 18px">
-            <div class="card pad">
-              <div class="sec-head"><div class="sec-title" style="font-size: 16px">专属二维码</div><span class="pill gold">唯一</span></div>
-              <div class="qrcode-big">
-                <QrImage :key="qrKey" :event-id="eventId" :participant-id="p.id" :size="184" />
-              </div>
-              <div class="tc mt12">
-                <div class="mono fw6" style="letter-spacing: 1px; font-size: 14px">{{ p.code }}</div>
-                <div class="fs12 muted mt4">签到与舞台共用同一二维码</div>
-              </div>
-              <div class="row mt16" style="gap: 8px">
-                <router-link class="btn sm ghost grow" :to="`/events/${eventId}/qr-print`"><Icon name="printer" />打印</router-link>
-                <button class="btn sm gold grow" @click="confirmOpen = true"><Icon name="refresh" />补发新码</button>
-              </div>
-              <div class="fs11 muted mt12" style="line-height: 1.7; text-align: center">补发后原码自动失效；重印只读不换码。</div>
-            </div>
-
-            <div class="entry-card" style="background: #fbf3e1; border-color: var(--gold-soft); display: flex; gap: 10px; align-items: flex-start">
-              <Icon name="info" style="color: var(--gold-ink); flex: 0 0 16px; margin-top: 1px" />
-              <div class="fs12" style="color: #7a5a22; line-height: 1.7">已签到参与者如需再次扫码入队，系统校验签到状态后放行；重复入队与重复签到均会被拦截。</div>
-            </div>
-          </div>
         </div>
       </template>
 
       <div v-else class="card pad tc muted" style="padding: 40px">未找到该参与者</div>
     </main>
+
+    <Modal v-model="editorOpen" title="编辑参与者" :subtitle="p?.name">
+      <form id="participant-profile-form" @submit.prevent="saveProfile">
+        <div class="form-grid">
+          <div class="field"><label for="profile-name">姓名 *</label><input id="profile-name" v-model="form.name" class="input" required placeholder="请输入姓名" /></div>
+          <div class="field"><label for="profile-code">编号</label><input id="profile-code" v-model="form.code" class="input" placeholder="如 G2024-0001" /></div>
+          <div class="field"><label for="profile-email">邮箱</label><input id="profile-email" v-model="form.email" class="input" type="email" placeholder="name@lixu.edu.cn" /></div>
+          <div class="field"><label for="profile-college">学院</label><input id="profile-college" v-model="form.college" class="input" placeholder="请输入学院" /></div>
+          <div class="field"><label for="profile-seat">座位号</label><input id="profile-seat" v-model="form.seatNo" class="input" placeholder="如 A-01-14" /></div>
+          <div class="field"><label for="profile-program">学位 / 项目</label><input id="profile-program" v-model="form.program" class="input" placeholder="如 硕士" /></div>
+        </div>
+        <div class="field"><label for="profile-note">备注</label><textarea id="profile-note" v-model="form.note" class="input" rows="2" placeholder="可选备注"></textarea></div>
+      </form>
+      <template #footer>
+        <button type="button" class="btn ghost" :disabled="saving" @click="editorOpen = false">取消</button>
+        <button type="submit" form="participant-profile-form" class="btn primary" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+      </template>
+    </Modal>
 
     <Modal v-model="confirmOpen" title="补发新二维码" subtitle="原码将立即失效">
       <p class="fs14">确定为 <b>{{ p?.name }}</b> 补发新的二维码吗？补发后原二维码立即失效，参与者需使用新码完成后续签到 / 入队。</p>
@@ -186,8 +243,8 @@ onMounted(load);
 
 <style scoped>
 .pd-hero {
-  background: linear-gradient(160deg, #1a3350, #122640);
-  color: #ede3ce;
+  background: linear-gradient(160deg, var(--dark-stage), var(--dark-bar));
+  color: var(--dark-text);
   border-radius: 18px;
   padding: 26px 28px;
   display: flex;
@@ -198,29 +255,30 @@ onMounted(load);
 }
 .pd-hero::after {
   content: '';
+  pointer-events: none;
   position: absolute;
   right: -40px;
   bottom: -60px;
   width: 200px;
   height: 200px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(201, 164, 99, 0.22), transparent 70%);
+  background: radial-gradient(circle, rgba(170, 186, 241, 0.16), transparent 70%);
 }
 .pd-hero :deep(.avatar) {
   --av: 76px;
-  border: 2px solid rgba(201, 164, 99, 0.5);
+  border: 2px solid rgba(170, 186, 241, 0.4);
 }
 .pd-hero h2 {
   font-family: var(--serif);
   font-size: 30px;
   letter-spacing: 2px;
-  color: #f4ead4;
+  color: var(--dark-text);
   margin: 0;
 }
 .pd-hero .pd-sub {
   margin-top: 7px;
   font-size: 12.5px;
-  color: #9fb2c6;
+  color: var(--dark-muted);
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
@@ -250,7 +308,7 @@ onMounted(load);
   border: 1px solid var(--line);
 }
 .stat-tile {
-  background: #fbf7ef;
+  background: var(--page-bg);
   border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 16px;
@@ -322,5 +380,13 @@ onMounted(load);
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
+}
+@media (max-width: 700px) {
+  .pd-hero { flex-wrap: wrap; padding: 22px; gap: 16px; }
+  .pd-hero > div { min-width: 0; }
+  .pd-hero > div:last-child { flex-basis: 100%; }
+  .pd-hero :deep(.avatar) { --av: 52px; }
+  .pd-hero .pd-sub span { overflow-wrap: anywhere; }
+  .pd-hero .pd-tags { flex-wrap: wrap; }
 }
 </style>

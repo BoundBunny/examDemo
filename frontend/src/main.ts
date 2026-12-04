@@ -3,6 +3,8 @@ import App from './App.vue';
 import router from './router';
 import './styles/app.css';
 import './styles/keynote.css';
+import './styles/pencil.css';
+import './styles/workspace.css';
 import { loadStoredToken, clearAuth } from './stores/auth';
 import { setUnauthorizedHandler } from './api/client';
 

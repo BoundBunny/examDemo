@@ -172,8 +172,8 @@
   width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
   background: var(--kn-blue); color: #fff; font-family: 'Songti SC', 'Noto Serif SC', serif; font-size: 24px; font-weight: 700;
 }
-.kn-display .kn-ev b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: var(--kn-white); }
-.kn-display .kn-ev span { display: block; font-size: 13px; color: var(--kn-grey); margin-top: 2px; }
+.kn-display .kn-ev-meta > b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: var(--kn-white); }
+.kn-display .kn-ev-meta > span { display: block; font-size: 13px; color: var(--kn-grey); margin-top: 2px; }
 .kn-live { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--kn-grey); }
 .kn-live .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--kn-blue); box-shadow: 0 0 0 0 rgba(41,151,255,.6); animation: knPulse 2s infinite; }
 .kn-live .dot.off { background: var(--kn-grey); animation: none; }

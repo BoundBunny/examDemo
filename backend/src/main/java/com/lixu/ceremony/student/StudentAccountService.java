@@ -122,7 +122,7 @@ public class StudentAccountService {
             try {
                 Map<String,Object> out=transactions.execute(status -> {
                     jdbc.queryForObject("SELECT id FROM event WHERE tenant_id=? AND id=? FOR UPDATE",String.class,event.tenantId(),event.id());
-                    String username=uniqueUsername(event.tenantId(),"student-"+code);
+                    String username=uniqueUsername(event.tenantId(),code);
                     String password=Crypto.randomToken(12);
                     String userId=Crypto.uuid7();
                     jdbc.update("INSERT INTO sys_user(id,tenant_id,role_id,username,password_hash,must_change_password,display_name) VALUES(?,?,?,?,?,1,?)",
@@ -188,7 +188,7 @@ public class StudentAccountService {
         }
         String code=String.valueOf(participant.get("code"));
         String name=String.valueOf(participant.get("name"));
-        String username=uniqueUsername(event.tenantId(),"student-"+code);
+        String username=uniqueUsername(event.tenantId(),code);
         String pass=password==null||password.isBlank()?Crypto.randomToken(12):password;
         if(pass.length()<8||pass.length()>72) throw ApiException.badRequest("VALIDATION_ERROR","密码长度需为 8-72 位");
         String roleId=jdbc.queryForObject("SELECT id FROM sys_role WHERE code='STUDENT' AND deleted=0",String.class);

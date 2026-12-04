@@ -28,11 +28,13 @@ public class CommandService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final ObjectMapper mapper;
+    private final ObjectMapper requestMapper;
 
     public CommandService(JdbcTemplate jdbc, TransactionTemplate tx, ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.mapper = mapper;
+        this.requestMapper = mapper.copy().configure(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
     }
 
     public record Cmd(String id, Authz.EventInfo event, CurrentUser actor) {}
@@ -47,6 +49,9 @@ public class CommandService {
         CurrentUser actor = SecurityUtils.current();
         String requestHash = hash(request);
         return tx.execute(status -> {
+            // Acquire before command insertion/FK locks: consistent event -> child lock ordering.
+            jdbc.queryForObject("SELECT id FROM event WHERE tenant_id=? AND id=? FOR UPDATE",
+                String.class, event.tenantId(), event.id());
             String commandId = Crypto.uuid7();
             try {
                 jdbc.update("""
@@ -70,13 +75,22 @@ public class CommandService {
                 return new Outcome(((Number) row.get("http_status")).intValue(), readJson((String) row.get("response_body")));
             }
 
+            // One lock order for every event command: event -> participant/queue/request.
+            // This also serializes MAX(position)+1 and concurrent call-next operations per event.
             Cmd cmd = new Cmd(commandId, event, actor);
+            Object businessSavepoint = status.createSavepoint();
+            String previousCommand = org.slf4j.MDC.get("commandId");
+            org.slf4j.MDC.put("commandId", commandId);
             try {
                 Map<String, Object> result = business.apply(cmd);
+                status.releaseSavepoint(businessSavepoint);
                 Map<String, Object> body = ApiResponse.data(result);
                 finish(commandId, "SUCCEEDED", 200, "OK", body);
                 return new Outcome(200, body);
             } catch (ApiException ex) {
+                // Keep the first rejection result, but discard ALL partial business/audit/outbox writes.
+                status.rollbackToSavepoint(businessSavepoint);
+                status.releaseSavepoint(businessSavepoint);
                 Map<String, Object> error = new LinkedHashMap<>();
                 error.put("error", Map.of("code", ex.code(), "message", ex.getMessage()));
                 error.put("traceId", org.slf4j.MDC.get("traceId"));
@@ -85,6 +99,9 @@ public class CommandService {
                 finish(commandId, "REJECTED", http, ex.code(), error);
                 auditRejection(event, cmd, operation, ex.code(), ex.getMessage());
                 return new Outcome(http, error);
+            } finally {
+                if (previousCommand == null) org.slf4j.MDC.remove("commandId");
+                else org.slf4j.MDC.put("commandId", previousCommand);
             }
         });
     }
@@ -111,7 +128,7 @@ public class CommandService {
 
     private String hash(Object request) {
         try {
-            return Crypto.sha256Hex(mapper.writeValueAsString(request));
+            return Crypto.sha256Hex(requestMapper.writeValueAsString(request));
         } catch (Exception e) {
             throw new IllegalStateException("cannot hash request", e);
         }

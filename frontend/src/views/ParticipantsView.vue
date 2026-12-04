@@ -329,10 +329,10 @@ onMounted(load);
         </div>
         <div class="head-actions">
           <button v-if="isTenantAdmin" class="btn ghost" @click="openBulk"><Icon name="users" />发放学生账号</button>
-          <button class="btn ghost" @click="openImport"><Icon name="upload" />导入名册</button>
+          <button v-if="isTenantAdmin" class="btn ghost" @click="openImport"><Icon name="upload" />导入名册</button>
           <button class="btn ghost" @click="downloadCsv"><Icon name="download" />导出 CSV</button>
-          <button class="btn ghost" @click="$router.push(`/events/${eventId}/qr-print`)"><Icon name="qr" />批量出码</button>
-          <button class="btn primary" @click="openCreate"><Icon name="plus" />手动建档</button>
+          <button v-if="isTenantAdmin" class="btn ghost" @click="$router.push(`/events/${eventId}/qr-print`)"><Icon name="qr" />批量出码</button>
+          <button v-if="isTenantAdmin" class="btn primary" @click="openCreate"><Icon name="plus" />手动建档</button>
         </div>
       </div>
 
@@ -408,9 +408,9 @@ onMounted(load);
                   <div class="row-actions">
                     <button class="btn sm ghost" title="查看二维码" @click="showQr(p)"><Icon name="qr" /></button>
                     <button v-if="isTenantAdmin" class="btn sm ghost" title="学生账号" @click="showAccount(p)"><Icon name="user" /></button>
-                    <button class="btn sm ghost" @click="openEdit(p)">编辑</button>
+                    <button v-if="isTenantAdmin" class="btn sm ghost" @click="openEdit(p)">编辑</button>
                     <router-link class="btn sm ghost" :to="`/events/${eventId}/participants/${p.id}`">详情</router-link>
-                    <button class="btn sm ghost danger" title="删除" @click="askDelete(p)"><Icon name="trash" /></button>
+                    <button v-if="isTenantAdmin" class="btn sm ghost danger" title="删除" @click="askDelete(p)"><Icon name="trash" /></button>
                   </div>
                 </td>
               </tr>
@@ -530,7 +530,7 @@ onMounted(load);
         </div>
         <div class="mono fs13 muted mt12">{{ qrTarget?.code }}</div>
         <div class="row mt16" style="gap: 10px; justify-content: center">
-          <router-link class="btn ghost sm" :to="`/events/${eventId}/qr-print`"><Icon name="printer" />打印</router-link>
+          <router-link v-if="isTenantAdmin" class="btn ghost sm" :to="`/events/${eventId}/qr-print`"><Icon name="printer" />打印</router-link>
           <router-link class="btn soft sm" :to="`/events/${eventId}/participants/${qrTarget?.id}`">查看档案</router-link>
         </div>
       </div>
@@ -544,7 +544,7 @@ onMounted(load);
   grid-template-columns: 1.35fr 1fr;
   gap: 28px;
   align-items: start;
-  background: linear-gradient(120deg, #fbf3e1, #f6eeda);
+  background: linear-gradient(120deg, var(--accent-soft), var(--paper));
   border: 1px solid var(--gold-soft);
   border-radius: var(--r-lg);
   padding: 24px 26px;

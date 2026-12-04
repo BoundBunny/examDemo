@@ -86,7 +86,7 @@ const routes: RouteRecordRaw[] = [
     path: '/events/:eventId/stage-entry',
     name: 'stage-entry',
     component: () => import('../views/StageEntryView.vue'),
-    meta: { tenant: true, navKey: 'stage', title: '舞台入队（H5）', bare: true },
+    meta: { tenant: true, navKey: 'stage-entry', title: '舞台入队（H5）', bare: true },
   },
   {
     path: '/events/:eventId/display',
@@ -161,7 +161,14 @@ router.beforeEach(async (to) => {
     await bootstrapAuth();
   }
   const loggedIn = !!authState.user;
-  if (to.meta.public) {
+  // 设备凭证仍可独立打开大屏；普通登录会话需要通过岗位路由校验。
+  const displayEvent = authState.events.find((event) => event.id === to.params.eventId || event.code === to.params.eventId);
+  const deviceDisplay = to.name === 'display' && (
+    !!to.query.token || new URLSearchParams(to.hash.slice(1)).has('token') ||
+    !!sessionStorage.getItem(`lixu_display_${to.params.eventId}`) ||
+    (!!displayEvent && !!sessionStorage.getItem(`lixu_display_${displayEvent.id}`))
+  );
+  if (to.meta.public && (to.name !== 'display' || deviceDisplay)) {
     if ((to.name === 'login' || (to.name === 'student-login' && authState.user?.sysRole === 'STUDENT')) && loggedIn) {
       return roleHome(authState.user?.sysRole);
     }
@@ -181,7 +188,7 @@ router.beforeEach(async (to) => {
   if (role !== 'PLATFORM_ADMIN' && to.meta.platformOnly) return roleHome(role);
 
   // Keep the event list ready before a view resolves its readable :eventId key.
-  if (authState.events.length) syncEventList(authState.events);
+  syncEventList(authState.events);
   const rawEventKey = typeof to.params.eventId === 'string' ? to.params.eventId : '';
   if (rawEventKey) {
     const byId = eventState.list.find((item) => item.id === rawEventKey);
@@ -195,7 +202,7 @@ router.beforeEach(async (to) => {
     }
   }
 
-  // 逐页权限校验：按 navKey 判断当前用户能否进入该页面（与后端角色门槛一致）
+  // 逐页权限校验：导航与路由共用岗位页面策略，操作由后端独立授权
   const navKey = to.meta.navKey as string | undefined;
   if (navKey) {
     const eventId = typeof to.params.eventId === 'string' ? resolveEventId(to.params.eventId) : undefined;
@@ -206,16 +213,16 @@ router.beforeEach(async (to) => {
   return true;
 });
 
-function resolveEventId(keyOrId: string): string | undefined {
+function resolveEventId(keyOrId: string): string {
   const byId = eventState.list.find((e) => e.id === keyOrId);
   if (byId) return byId.id;
   const byCode = eventState.list.find((e) => e.code === keyOrId);
-  return byCode?.id;
+  return byCode?.id || keyOrId;
 }
 
 router.afterEach((to) => {
-  const t = (to.meta.title as string) || 'SIGNATURE PLATFORM';
-  document.title = `${t} · SIGNATURE PLATFORM`;
+  const t = (to.meta.title as string) || 'signature pencil';
+  document.title = `${t} · signature pencil`;
 });
 
 export default router;

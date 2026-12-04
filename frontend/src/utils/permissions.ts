@@ -1,5 +1,5 @@
 /* ============================================================
-   前端权限矩阵：与后端角色门槛保持一致。
+   前端岗位页面策略：按工作范围收拢导航，操作权限由后端独立校验。
    角色来源：
    - 系统角色 sysRole: PLATFORM_ADMIN / TENANT_ADMIN / EVENT_STAFF / DISPLAY / STUDENT
    - 活动内角色 event_member.role_code: ENTRY_STAFF / QUEUE_STAFF / STAGE_STAFF / TENANT_ADMIN
@@ -14,6 +14,7 @@ export type NavKey =
   | 'participants'
   | 'checkin'
   | 'stage'
+  | 'stage-entry'
   | 'display'
   | 'approvals'
   | 'qr-print'
@@ -26,20 +27,20 @@ export type NavKey =
   | 'platform-audit'
   | 'platform-accounts';
 
-/** 每个 navKey 允许的活动内角色（TENANT_ADMIN 永远视为拥有全部活动权限）。 */
-const EVENT_NAV_ROLES: Record<string, string[]> = {
+/** 岗位菜单只保留工作所需入口；读取接口权限可能比导航更宽。 */
+const EVENT_NAV_ROLES: Partial<Record<NavKey, readonly string[]>> = {
   participants: ['ENTRY_STAFF', 'QUEUE_STAFF', 'STAGE_STAFF'],
-  checkin: ['ENTRY_STAFF', 'QUEUE_STAFF', 'STAGE_STAFF'],
+  checkin: ['ENTRY_STAFF'],
   stage: ['QUEUE_STAFF', 'STAGE_STAFF'],
-  display: ['ENTRY_STAFF', 'QUEUE_STAFF', 'STAGE_STAFF'],
-  approvals: ['ENTRY_STAFF', 'QUEUE_STAFF', 'STAGE_STAFF'],
-  'qr-print': ['ENTRY_STAFF', 'QUEUE_STAFF', 'STAGE_STAFF'],
-  // 仅租户管理员可见（无活动内角色要求）
-  events: [],
-  'student-accounts': [],
-  members: [],
-  audit: [],
+  // 扫码入队与舞台叫号是不同权限，不能共用 stage 的路由门槛。
+  'stage-entry': ['ENTRY_STAFF', 'QUEUE_STAFF'],
+  display: ['STAGE_STAFF'],
 };
+
+const TENANT_NAV_KEYS: readonly NavKey[] = [
+  'dashboard', 'events', 'participants', 'checkin', 'stage', 'stage-entry',
+  'display', 'approvals', 'qr-print', 'student-accounts', 'members', 'audit',
+];
 
 /** 平台域 navKey（仅 PLATFORM_ADMIN）。 */
 export const PLATFORM_NAV_KEYS: NavKey[] = ['platform-overview', 'tenants', 'platform-audit', 'platform-accounts'];
@@ -55,43 +56,39 @@ export function isPlatformAdmin(): boolean {
 /** 当前用户在某活动下的活动内角色集合（TENANT_ADMIN 返回特殊标记）。 */
 export function myEventRoles(eventId?: string): string[] {
   if (currentSysRole() === 'TENANT_ADMIN') return ['TENANT_ADMIN'];
-  const roles: string[] = [];
-  const eid = eventId || eventState.selectedId;
-  if (eid) {
-    for (const m of authState.memberships) {
-      if (m.eventId === eid) roles.push(m.roleCode);
-    }
-  }
-  // 兜底：me 接口里没有该活动时，尝试用 events 列表里的 roleCode
-  if (!roles.length && eid) {
-    const ev = authState.events.find((e) => e.id === eid);
-    if (ev?.roleCode) roles.push(ev.roleCode);
-  }
-  return roles;
+  if (currentSysRole() !== 'EVENT_STAFF') return [];
+  const key = eventId || eventState.selectedId;
+  const event = authState.events.find((item) => item.id === key || item.code === key);
+  if (!event) return [];
+  const roles = authState.memberships
+    .filter((membership) => membership.eventId === event.id)
+    .map((membership) => membership.roleCode);
+  // /me 的完整成员关系优先；活动摘要仅兼容未返回成员关系的会话。
+  if (!roles.length && event.roleCode) roles.push(event.roleCode);
+  return [...new Set(roles)].filter((role) => ['ENTRY_STAFF', 'QUEUE_STAFF', 'STAGE_STAFF'].includes(role));
 }
 
-/**
- * 当前用户是否可见某个菜单/页面。
- * eventId 可选；不传时使用当前选中活动。
- */
+export function currentRoleLabel(eventId?: string): string {
+  const role = currentSysRole();
+  if (role === 'PLATFORM_ADMIN') return '平台管理员';
+  if (role === 'TENANT_ADMIN') return '院校管理员';
+  if (role === 'STUDENT') return '学生';
+  if (role === 'DISPLAY') return '大屏设备';
+  const labels: Record<string, string> = {
+    ENTRY_STAFF: '签到工作人员', QUEUE_STAFF: '队列工作人员', STAGE_STAFF: '舞台工作人员',
+  };
+  return myEventRoles(eventId).map((item) => labels[item]).join(' / ') || '未分配岗位';
+}
+
+/** 导航和路由共用岗位策略；后端仍独立校验每项操作。 */
 export function canAccessNav(key: string, eventId?: string): boolean {
-  if (key === 'dashboard') return !isPlatformAdmin() && currentSysRole() !== 'STUDENT';
-  if (PLATFORM_NAV_KEYS.includes(key as NavKey)) return isPlatformAdmin();
-
-  // 以下全部是租户域页面；平台管理员/学生不可见
-  if (isPlatformAdmin()) return false;
-  if (currentSysRole() === 'STUDENT') return false;
-
-  if (currentSysRole() === 'TENANT_ADMIN') return true; // 租户管理员拥有全部租户页面
-
-  // 员工：按活动内角色
-  const allowed = EVENT_NAV_ROLES[key];
-  if (allowed === undefined) return false; // 未登记的活动页面（如 events）员工不可见
-  if (!allowed.length) return false; // 仅租户管理员的页面
-  const roles = myEventRoles(eventId);
-  if (!roles.length) {
-    // 没有任何活动成员关系：保守起见仍展示通用页由后端兜底，这里选择不展示
-    return false;
-  }
-  return roles.some((r) => allowed.includes(r));
+  const role = currentSysRole();
+  if (PLATFORM_NAV_KEYS.includes(key as NavKey)) return role === 'PLATFORM_ADMIN';
+  if (!TENANT_NAV_KEYS.includes(key as NavKey)) return false;
+  if (role === 'TENANT_ADMIN') return true;
+  if (role !== 'EVENT_STAFF') return false;
+  // 无活动的工作人员仍可进入空状态看板，不开放业务入口。
+  if (key === 'dashboard') return true;
+  const allowed = EVENT_NAV_ROLES[key as NavKey];
+  return !!allowed && myEventRoles(eventId).some((item) => allowed.includes(item));
 }

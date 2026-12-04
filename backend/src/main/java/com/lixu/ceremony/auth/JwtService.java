@@ -30,6 +30,12 @@ public class JwtService {
     }
 
     public String issueAccess(CurrentUser user) {
+        return issue(user, accessTtlSeconds);
+    }
+
+    public String issueDisplay(CurrentUser user) { return issue(user, 12 * 60 * 60); }
+
+    private String issue(CurrentUser user, long ttlSeconds) {
         Map<String, Object> header = Map.of("alg", "HS256", "typ", "JWT");
         long now = Instant.now().getEpochSecond();
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -42,7 +48,7 @@ public class JwtService {
         payload.put("typ", user.tokenType() == null ? "USER" : user.tokenType());
         if (user.eventId() != null) payload.put("eid", user.eventId());
         payload.put("iat", now);
-        payload.put("exp", now + accessTtlSeconds);
+        payload.put("exp", now + ttlSeconds);
         try {
             String h = b64(mapper.writeValueAsBytes(header));
             String p = b64(mapper.writeValueAsBytes(payload));

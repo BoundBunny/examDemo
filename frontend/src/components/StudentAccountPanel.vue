@@ -26,7 +26,7 @@ async function load() {
 }
 function start() {
   if (!pending.value) {
-    username.value = `student-${props.code}`.slice(0, 64);
+    username.value = props.code.slice(0, 64);
     const random = crypto.getRandomValues(new Uint8Array(18));
     password.value = Array.from(random, x => x.toString(16).padStart(2, '0')).join('');
     issued.value = false;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
 import Icon from './Icon.vue';
-import { fetchAuthorizedBlob, participantApi } from '../api/client';
+import { participantApi } from '../api/client';
+import { useQrImage } from '../composables/useQrImage';
 
 const props = withDefaults(
   defineProps<{
@@ -13,36 +13,13 @@ const props = withDefaults(
   { size: 220, alt: '签到二维码' },
 );
 
-const url = ref<string | null>(null);
-const loading = ref(false);
-const failed = ref(false);
+const { url, loading, reload } = useQrImage(() =>
+  props.eventId && props.participantId
+    ? participantApi.qrUrl(props.eventId, props.participantId, props.size * 2)
+    : '',
+);
 
-function release() {
-  if (url.value) {
-    URL.revokeObjectURL(url.value);
-    url.value = null;
-  }
-}
-
-async function load() {
-  if (!props.eventId || !props.participantId) return;
-  loading.value = true;
-  failed.value = false;
-  release();
-  try {
-    const objUrl = await fetchAuthorizedBlob(participantApi.qrUrl(props.eventId, props.participantId, props.size * 2));
-    url.value = objUrl;
-  } catch {
-    failed.value = true;
-  } finally {
-    loading.value = false;
-  }
-}
-
-watch(() => [props.eventId, props.participantId, props.size], load, { immediate: true });
-onBeforeUnmount(release);
-
-defineExpose({ reload: load });
+defineExpose({ reload });
 </script>
 
 <template>

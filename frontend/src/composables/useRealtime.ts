@@ -33,15 +33,19 @@ export function useRealtime<T = unknown>(opts: RealtimeOptions) {
 
   function subscribe() {
     const topic = resolveTopic();
-    if (!client || !client.connected || !topic) return;
     if (sub) {
       try {
         sub.unsubscribe();
       } catch {
         /* ignore */
       }
+      sub = null;
     }
+    lastMessage.value = null;
+    if (!client || !client.connected || !topic) return;
+    const activeClient = client;
     sub = client.subscribe(topic, (msg: IMessage) => {
+      if (client !== activeClient || resolveTopic() !== topic) return;
       try {
         lastMessage.value = JSON.parse(msg.body) as T;
       } catch {
@@ -55,10 +59,12 @@ export function useRealtime<T = unknown>(opts: RealtimeOptions) {
       if (client.connected) subscribe();
       return;
     }
-    const token = getAccessToken();
     client = new Client({
       brokerURL: wsUrl(),
-      connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
+      beforeConnect: () => {
+        const token = getAccessToken();
+        if (client) client.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+      },
       reconnectDelay: 4000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
@@ -103,7 +109,7 @@ export function useRealtime<T = unknown>(opts: RealtimeOptions) {
   watch(
     () => resolveTopic(),
     (topic) => {
-      if (topic && connected.value) subscribe();
+      if (connected.value) subscribe();
     },
   );
 

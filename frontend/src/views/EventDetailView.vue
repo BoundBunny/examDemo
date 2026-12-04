@@ -18,6 +18,13 @@ const eventId = useEventId();
 const ev = ref<EventSummary | null>(findEvent(eventId.value) || null);
 const members = ref<Member[]>([]);
 const loading = ref(false);
+const displayLink = ref('');
+async function pairDisplay() {
+  try {
+    const result = await eventApi.displayToken(eventId.value);
+    displayLink.value = `${location.origin}${result.displayPath}`;
+  } catch (error) { toastError(error); }
+}
 
 const roleLabel: Record<string, string> = {
   TENANT_ADMIN: '运营管理员',
@@ -32,13 +39,13 @@ const roleCls: Record<string, string> = {
   DISPLAY: 'gray',
 };
 
-const checkItems = [
-  { title: '参与者名册已导入', desc: '预校验通过', ok: true },
-  { title: '二维码已批量生成', desc: '可打印重印', ok: true },
-  { title: '签到点设备已配对', desc: 'ENTRY-01 / ENTRY-02 · 在线', ok: true },
-  { title: '现场大屏已连接', desc: 'DISPLAY-01 · 主屏', ok: true },
-  { title: '现场工作人员授权确认', desc: '部分授权等待确认', ok: false },
-];
+const checkItems = computed(() => [
+  { title: '参与者名册', desc: `已建档 ${ev.value?.stats?.total ?? 0} 人`, ok: (ev.value?.stats?.total ?? 0) > 0 },
+  { title: '二维码准备', desc: '请核对签发状态并实测打印件', ok: false },
+  { title: '签到点设备', desc: '请用现场设备完成一次扫码验收', ok: false },
+  { title: '现场大屏', desc: '请在大屏页面核对同步时间与连接提示', ok: false },
+  { title: '工作人员授权', desc: `已授权 ${members.value.filter(m => m.enabled).length} 条活动角色`, ok: members.value.some(m => m.enabled) },
+]);
 
 const evProgress = computed(() => {
   const t = ev.value?.stats?.total ?? 0;
@@ -69,29 +76,29 @@ onMounted(load);
 
 <template>
   <AppShell crumb="工作台 / 活动管理 / 活动详情" active-key="events">
-    <main class="page">
+    <main class="page event-detail-page">
       <div class="row mb16" style="gap: 8px">
         <router-link class="btn sm ghost" to="/events"><Icon name="right" style="transform: rotate(180deg)" />返回活动列表</router-link>
       </div>
 
       <!-- event hero -->
-      <section class="card" style="border: 0; overflow: hidden; position: relative; background: linear-gradient(120deg, #18304a, #132640 55%, #0e1e33); color: #ede3ce; margin-bottom: 18px">
+      <section class="card" style="border: 0; overflow: hidden; position: relative; background: linear-gradient(120deg, var(--dark-stage), var(--dark-stage) 55%, var(--dark-bar)); color: var(--dark-text); margin-bottom: 18px">
         <div style="position: absolute; inset: 0; background: radial-gradient(560px 300px at 90% -20%, rgba(201, 164, 99, 0.28), transparent 60%)"></div>
         <div style="position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 26px 30px; flex-wrap: wrap">
           <div>
             <div class="row" style="gap: 10px">
               <StatusPill :status="ev?.status" />
-              <span style="font-size: 12px; letter-spacing: 1.5px; color: #93a7bd">{{ ev?.code }}</span>
+              <span style="font-size: 12px; letter-spacing: 1.5px; color: var(--dark-muted)">{{ ev?.code }}</span>
             </div>
-            <h2 class="serif" style="font-size: 28px; letter-spacing: 1.5px; margin-top: 12px; color: #f5ecd8">{{ ev?.name || '活动详情' }}</h2>
-            <div class="row" style="gap: 22px; margin-top: 12px; font-size: 12.5px; color: #a9b9ca; flex-wrap: wrap">
+            <h2 class="serif" style="font-size: 28px; letter-spacing: 1.5px; margin-top: 12px; color: var(--dark-text)">{{ ev?.name || '活动详情' }}</h2>
+            <div class="row" style="gap: 22px; margin-top: 12px; font-size: 12.5px; color: var(--dark-muted); flex-wrap: wrap">
               <span style="display: inline-flex; gap: 6px; align-items: center"><Icon name="calendar" />{{ fmtDate(ev?.startsAt) }} · {{ fmtDate(ev?.endsAt) }}</span>
               <span style="display: inline-flex; gap: 6px; align-items: center"><Icon name="location" />{{ ev?.venue }}</span>
               <span style="display: inline-flex; gap: 6px; align-items: center"><Icon name="users" />{{ ev?.stats?.total ?? 0 }} 位参与者</span>
             </div>
           </div>
           <div class="row" style="gap: 10px; flex: 0 0 auto">
-            <button class="btn ghost sm" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); color: #e7dcc6"><Icon name="edit" />编辑</button>
+            <button class="btn ghost sm" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); color: var(--line)"><Icon name="edit" />编辑</button>
             <router-link class="btn gold sm" :to="`/events/${eventId}/checkin`"><Icon name="checkCircle" />前往签到台</router-link>
           </div>
         </div>
@@ -182,6 +189,11 @@ onMounted(load);
               <router-link class="btn ghost block" :to="`/events/${eventId}/participants`"><Icon name="users" />参与者名录</router-link>
               <router-link class="btn ghost block" :to="`/events/${eventId}/qr-print`"><Icon name="qr" />二维码与补发</router-link>
               <router-link class="btn ghost block" :to="`/events/${eventId}/audit`"><Icon name="history" />审计日志</router-link>
+              <button v-if="authState.user?.sysRole === 'TENANT_ADMIN'" class="btn ghost block" @click="pairDisplay">生成只读大屏链接（12 小时）</button>
+              <div v-if="displayLink" style="overflow-wrap: anywhere; font-size: 12px">
+                请将此受控链接交给大屏设备：<a :href="displayLink" target="_blank" rel="noopener noreferrer">打开只读大屏</a>
+                <input aria-label="只读大屏链接" readonly :value="displayLink" style="width: 100%" @focus="($event.target as HTMLInputElement).select()" />
+              </div>
             </div>
           </div>
 
@@ -201,6 +213,12 @@ onMounted(load);
 </template>
 
 <style scoped>
+.page.event-detail-page {
+  padding-top: 96px;
+}
+@media (max-width: 600px) {
+  .page.event-detail-page { padding-top: 88px; }
+}
 .check-row {
   display: flex;
   align-items: center;
@@ -225,7 +243,7 @@ onMounted(load);
 }
 .check-ico.warn {
   background: var(--amber-soft);
-  color: #9a6b22;
+  color: var(--gold-ink);
 }
 .check-ico :deep(.ic) {
   width: 16px;

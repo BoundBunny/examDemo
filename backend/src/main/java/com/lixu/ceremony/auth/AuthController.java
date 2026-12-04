@@ -23,7 +23,7 @@ public class AuthController {
     public AuthController(AuthService authService) { this.authService = authService; }
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password, String tenantCode) {}
-    public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank String newPassword) {}
+    public record ChangePasswordRequest(String currentPassword, @NotBlank String newPassword) {}
 
     @PostMapping("/login")
     public ResponseEntity<Object> login(@Valid @RequestBody LoginRequest req, HttpServletRequest request, HttpServletResponse response) {

@@ -47,11 +47,11 @@ public class AuditService {
         } catch (RuntimeException ignored) {}
         jdbc.update("""
             INSERT INTO audit_log(id,scope_kind,tenant_id,event_id,actor_id,actor_name,role_code,participant_id,
-              trace_id,action,target_type,outcome,result_code,target_id,detail,ip,user_agent)
-            VALUES(?,'EVENT',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+              trace_id,action,target_type,outcome,result_code,target_id,detail,ip,user_agent,command_id)
+            VALUES(?,'EVENT',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, Crypto.uuid7(), event.tenantId(), event.id(), actor.id(), actor.displayName(), actor.sysRole(),
                 participantId, MDC.get("traceId"), action, targetType, outcome, resultCode, targetId,
-                toJson(detail), ip, ua == null ? null : (ua.length() > 255 ? ua.substring(0, 255) : ua));
+                toJson(detail), ip, ua == null ? null : (ua.length() > 255 ? ua.substring(0, 255) : ua), MDC.get("commandId"));
     }
 
     private String toJson(Map<String, Object> detail) {

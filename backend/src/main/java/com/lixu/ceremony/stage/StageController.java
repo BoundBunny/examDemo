@@ -29,10 +29,10 @@ public class StageController {
         return ApiResponse.data(stage.snapshot(e));
     }
 
-    /** Public read model for the wall display; the screen only needs the event id. */
+    /** Read-only display snapshot; event membership or an event-bound DISPLAY token is required. */
     @GetMapping("/stage/current")
     public Map<String, Object> current(@PathVariable String eventId) {
-        Authz.EventInfo e = authz.loadEvent(eventId);
+        Authz.EventInfo e = authz.requireAnyEventRole(eventId, Set.of("ENTRY_STAFF","QUEUE_STAFF","STAGE_STAFF","TENANT_ADMIN","DISPLAY"));
         return ApiResponse.data(stage.snapshot(e));
     }
 
@@ -61,6 +61,18 @@ public class StageController {
         return ResponseEntity.status(o.httpStatus()).body(o.body());
     }
 
+    @GetMapping("/stage/skipped")
+    public Map<String,Object> skipped(@PathVariable String eventId) {
+        var event=authz.requireAnyEventRole(eventId,READ);
+        return ApiResponse.data(jdbc.query("""
+            SELECT q.id,q.participant_id,p.name,p.code FROM stage_queue q JOIN participant p
+              ON p.id=q.participant_id AND p.tenant_id=q.tenant_id AND p.event_id=q.event_id
+            WHERE q.tenant_id=? AND q.event_id=? AND q.status='SKIPPED' AND q.deleted=0
+            ORDER BY q.skipped_at DESC LIMIT 200
+            """,(rs,i)->Map.of("queueItemId",rs.getString("id"),"participantId",rs.getString("participant_id"),
+                "name",rs.getString("name"),"code",rs.getString("code"),"status","SKIPPED"),event.tenantId(),event.id()));
+    }
+
     @PostMapping("/stage/call-next")
     public ResponseEntity<Object> callNext(@PathVariable String eventId,
                                            @RequestHeader(value = "Idempotency-Key", required = false) String idem) {
@@ -83,6 +95,14 @@ public class StageController {
         Authz.EventInfo e = authz.requireAnyEventRole(eventId, Set.of("QUEUE_STAFF", "STAGE_STAFF", "TENANT_ADMIN"));
         CommandService.Outcome o = stage.skip(e, idem, queueItemId);
         return ResponseEntity.status(o.httpStatus()).body(o.body());
+    }
+
+    @PostMapping("/stage/{queueItemId}/cancel")
+    public ResponseEntity<Object> cancel(@PathVariable String eventId, @PathVariable String queueItemId,
+                                        @RequestHeader(value="Idempotency-Key",required=false) String key) {
+        var event=authz.requireAnyEventRole(eventId,Set.of("STAGE_STAFF","TENANT_ADMIN"));
+        var outcome=stage.cancelCurrent(event,key,queueItemId);
+        return ResponseEntity.status(outcome.httpStatus()).body(outcome.body());
     }
 
     @PostMapping("/stage/{queueItemId}/resume")

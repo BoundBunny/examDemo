@@ -2,6 +2,7 @@ package com.lixu.ceremony.participant;
 
 import com.lixu.ceremony.common.ApiResponse;
 import com.lixu.ceremony.common.AuditService;
+import com.lixu.ceremony.common.CommandService;
 import com.lixu.ceremony.event.Authz;
 import com.lixu.ceremony.student.StudentAccountService;
 import org.springframework.http.HttpHeaders;
@@ -23,21 +24,24 @@ public class ParticipantController {
     private final QrService qr;
     private final AuditService audit;
     private final StudentAccountService studentAccounts;
+    private final CommandService commands;
 
     public ParticipantController(Authz authz, ParticipantService participants, QrService qr, AuditService audit,
-                                 StudentAccountService studentAccounts) {
+                                 StudentAccountService studentAccounts, CommandService commands) {
         this.authz = authz; this.participants = participants; this.qr = qr; this.audit = audit;
         this.studentAccounts = studentAccounts;
+        this.commands = commands;
     }
 
     @GetMapping("/participants")
     public Map<String, Object> list(@PathVariable String eventId,
                                     @RequestParam(defaultValue = "") String search,
                                     @RequestParam(defaultValue = "ALL") String status,
+                                    @RequestParam(defaultValue = "ALL") String area,
                                     @RequestParam(defaultValue = "1") int page,
                                     @RequestParam(defaultValue = "20") int pageSize) {
         Authz.EventInfo e = authz.requireAnyEventRole(eventId, READ_ROLES);
-        return ApiResponse.data(participants.list(e, search, status, page, pageSize));
+        return ApiResponse.data(participants.list(e, search, status, area, page, pageSize));
     }
 
     @GetMapping("/participants/export")
@@ -123,11 +127,15 @@ public class ParticipantController {
     }
 
     @PostMapping("/participants/{participantId}/qrcode/reissue")
-    public Map<String, Object> reissue(@PathVariable String eventId, @PathVariable String participantId) {
+    public ResponseEntity<Object> reissue(@PathVariable String eventId, @PathVariable String participantId,
+            @RequestHeader(value="Idempotency-Key",required=false) String key) {
         Authz.EventInfo e = authz.requireTenantAdmin(eventId);
+        var outcome=commands.execute(e,"QR_REISSUE",key,Map.of("participantId",participantId),cmd -> {
         participants.get(e, participantId);
         Map<String, Object> issued = qr.reissue(e, participantId);
         audit.success(e, "QR_REISSUED", "PARTICIPANT", participantId, participantId, "OK", Map.of());
-        return ApiResponse.data(Map.of("reissued", true, "tokenVersion", issued.get("tokenVersion")));
+        return Map.of("reissued", true, "tokenVersion", issued.get("tokenVersion"));
+        });
+        return ResponseEntity.status(outcome.httpStatus()).body(outcome.body());
     }
 }

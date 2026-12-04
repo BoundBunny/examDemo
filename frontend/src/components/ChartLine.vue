@@ -56,8 +56,8 @@ const xLabels = computed(() =>
   <svg class="chart" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none">
     <defs>
       <linearGradient id="areaGold" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#C9A463" stop-opacity=".42" />
-        <stop offset="1" stop-color="#C9A463" stop-opacity="0" />
+        <stop offset="0" stop-color="#f5df40" stop-opacity=".42" />
+        <stop offset="1" stop-color="#f5df40" stop-opacity="0" />
       </linearGradient>
     </defs>
     <template v-for="(r, i) in gridRows" :key="'g' + i">

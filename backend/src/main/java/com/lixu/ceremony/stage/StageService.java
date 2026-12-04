@@ -95,7 +95,9 @@ public class StageService {
                     // 释放旧队列占位（释放 uk_stage_admission），标记 released_by_request_id
                     for (Map<String, Object> item : open) {
                         jdbc.update("""
-                            UPDATE stage_queue SET released_by_request_id=?, released_at=?, version=version+1
+                            UPDATE stage_queue SET released_by_request_id=?, released_at=?,
+                              status=CASE WHEN status='DONE' THEN 'DONE' ELSE 'CANCELLED' END,
+                              queue_position=NULL, version=version+1
                             WHERE tenant_id=? AND event_id=? AND id=?
                             """, requestId, now, event.tenantId(), event.id(), item.get("id"));
                     }
@@ -147,7 +149,7 @@ public class StageService {
                 if (reentry) {
                     reentryConsume.consume(event, requestId, cmd.id(), actor.id());
                 }
-                bumpVersions(event.id(), true, false, now);
+                bumpVersions(event.id(), true, reentry && open.stream().anyMatch(item -> "ON_STAGE".equals(item.get("status"))), now);
                 audit.success(event, "STAGE_ENQUEUE", "PARTICIPANT", participantId, participantId, "OK",
                     Map.of("queuePosition", position, "reentry", reentry));
                 outbox.append(event, cmd.id(), "STAGE_QUEUE", queueId, position, "event.stage.changed",
@@ -220,14 +222,38 @@ public class StageService {
     public CommandService.Outcome dequeue(Authz.EventInfo event, String idempotencyKey, String queueItemId) {
         return commands.execute(event, "STAGE_DEQUEUE", idempotencyKey, Map.of("queueItemId", queueItemId),
             cmd -> {
+                List<String> ids = jdbc.queryForList("SELECT participant_id FROM stage_queue WHERE tenant_id=? AND event_id=? AND id=?",
+                    String.class, event.tenantId(), event.id(), queueItemId);
+                if (ids.isEmpty()) throw ApiException.conflict("NOT_WAITING", "只能移出等候中的参与者");
+                String participantId = ids.get(0);
                 int changed = jdbc.update("""
                     UPDATE stage_queue SET status='CANCELLED', queue_position=NULL, cancelled_at=?, version=version+1
                     WHERE tenant_id=? AND event_id=? AND id=? AND status='WAITING'
                     """, Timestamp.valueOf(Times.now()), event.tenantId(), event.id(), queueItemId);
                 if (changed == 0) throw ApiException.conflict("NOT_WAITING", "只能移出等候中的参与者");
+                jdbc.update("UPDATE participant SET stage_status='CANCELLED',version=version+1 WHERE tenant_id=? AND event_id=? AND id=?",
+                    event.tenantId(), event.id(), participantId);
                 bumpVersions(event.id(), true, false, Timestamp.valueOf(Times.now()));
+                queueChanged(event, cmd, queueItemId, participantId, "DEQUEUE");
                 return snapshotInternal(event);
             });
+    }
+
+    public CommandService.Outcome cancelCurrent(Authz.EventInfo event, String idempotencyKey, String queueItemId) {
+        return commands.execute(event,"STAGE_CANCEL",idempotencyKey,Map.of("queueItemId",queueItemId),cmd -> {
+            List<String> ids = jdbc.queryForList("SELECT participant_id FROM stage_queue WHERE tenant_id=? AND event_id=? AND id=? AND status='ON_STAGE'",
+                String.class,event.tenantId(),event.id(),queueItemId);
+            if (ids.isEmpty()) throw ApiException.conflict("NOT_ON_STAGE","该参与者当前不在台上");
+            String participantId=ids.get(0);
+            Timestamp now=Timestamp.valueOf(Times.now());
+            jdbc.update("UPDATE stage_queue SET status='CANCELLED',cancelled_at=?,version=version+1 WHERE tenant_id=? AND event_id=? AND id=? AND status='ON_STAGE'",
+                now,event.tenantId(),event.id(),queueItemId);
+            jdbc.update("UPDATE participant SET stage_status='CANCELLED',version=version+1 WHERE tenant_id=? AND event_id=? AND id=?",
+                event.tenantId(),event.id(),participantId);
+            bumpVersions(event.id(),true,true,now);
+            queueChanged(event,cmd,queueItemId,participantId,"CANCEL");
+            return snapshotInternal(event);
+        });
     }
 
     public CommandService.Outcome skip(Authz.EventInfo event, String idempotencyKey, String queueItemId) {
@@ -248,6 +274,7 @@ public class StageService {
                 jdbc.update("UPDATE participant SET stage_status='SKIPPED', version=version+1 WHERE tenant_id=? AND event_id=? AND id=?",
                     event.tenantId(), event.id(), participantId);
                 bumpVersions(event.id(), true, false, now);
+                queueChanged(event, cmd, queueItemId, participantId, "SKIP");
                 return snapshotInternal(event);
             });
     }
@@ -274,6 +301,7 @@ public class StageService {
                 jdbc.update("UPDATE participant SET stage_status='WAITING', version=version+1 WHERE tenant_id=? AND event_id=? AND id=?",
                     event.tenantId(), event.id(), participantId);
                 bumpVersions(event.id(), true, false, now);
+                queueChanged(event, cmd, queueItemId, participantId, "RESUME");
                 return snapshotInternal(event);
             });
     }
@@ -325,6 +353,12 @@ public class StageService {
             });
     }
 
+    private void queueChanged(Authz.EventInfo event, CommandService.Cmd cmd, String queueId, String participantId, String action) {
+        audit.success(event, "STAGE_" + action, "PARTICIPANT", participantId, participantId, "OK", Map.of());
+        outbox.append(event, cmd.id(), "STAGE_QUEUE", queueId, null, "event.stage.changed",
+            "event.stage.changed", Map.of("participantId", participantId, "action", action));
+    }
+
     private void bumpVersions(String eventId, boolean queue, boolean stage, Timestamp now) {
         jdbc.update("""
             UPDATE event SET queue_version=queue_version+?, stage_version=stage_version+?, state_version=state_version+1,
@@ -332,6 +366,7 @@ public class StageService {
             """, queue ? 1 : 0, stage ? 1 : 0, now, eventId);
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String, Object> snapshot(Authz.EventInfo event) {
         return snapshotInternal(event);
     }

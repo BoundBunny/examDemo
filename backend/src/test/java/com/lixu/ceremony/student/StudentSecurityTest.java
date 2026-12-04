@@ -1,6 +1,7 @@
 package com.lixu.ceremony.student;
 
 import com.lixu.ceremony.auth.AuthFilter;
+import com.lixu.ceremony.auth.AccountAccess;
 import com.lixu.ceremony.auth.CurrentUser;
 import com.lixu.ceremony.auth.JwtService;
 import com.lixu.ceremony.config.SecurityConfig;
@@ -27,12 +28,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StudentSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean JwtService jwt;
+    @MockitoBean AccountAccess accountAccess;
     @MockitoBean StudentService students;
     @MockitoBean StudentAccountService accounts;
     @MockitoBean Authz authz;
     @MockitoBean QrService qr;
 
     @BeforeEach void setup() {
+        when(accountAccess.active(any())).thenReturn(true);
         when(jwt.parse("student-token")).thenReturn(new CurrentUser("s-a","t-a","student","甲","STUDENT","USER",null));
         when(jwt.parse("staff-token")).thenReturn(new CurrentUser("staff","t-a","staff","乙","EVENT_STAFF","USER",null));
     }

@@ -16,8 +16,9 @@ import java.util.List;
 @Component
 public class AuthFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
+    private final AccountAccess accounts;
 
-    public AuthFilter(JwtService jwtService) { this.jwtService = jwtService; }
+    public AuthFilter(JwtService jwtService, AccountAccess accounts) { this.jwtService = jwtService; this.accounts = accounts; }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -25,7 +26,7 @@ public class AuthFilter extends OncePerRequestFilter {
         String auth = request.getHeader("Authorization");
         if (auth != null && auth.startsWith("Bearer ")) {
             CurrentUser user = jwtService.parse(auth.substring(7).trim());
-            if (user != null) {
+            if (user != null && accounts.active(user)) {
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + (user.sysRole() == null ? "USER" : user.sysRole())));
                 var authentication = new UsernamePasswordAuthenticationToken(user, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);

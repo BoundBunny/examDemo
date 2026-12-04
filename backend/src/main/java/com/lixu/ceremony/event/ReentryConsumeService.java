@@ -57,7 +57,9 @@ public class ReentryConsumeService {
             throw ApiException.conflict("REQUEST_NOT_APPROVED", "重扫申请当前状态为 " + status + "，不可使用");
         }
         Object exp = r.get("expires_at");
-        if (exp instanceof Timestamp ts && ts.getTime() <= System.currentTimeMillis()) {
+        java.time.LocalDateTime expiry = exp instanceof Timestamp ts ? ts.toLocalDateTime()
+            : exp instanceof java.time.LocalDateTime dt ? dt : null;
+        if (expiry == null || !expiry.isAfter(com.lixu.ceremony.common.Times.now())) {
             throw ApiException.conflict("REQUEST_EXPIRED", "重扫申请已过期，请重新申请");
         }
         if (r.get("consumed_command_id") != null) {

@@ -14,7 +14,7 @@ const ov = ref<PlatformOverview | null>(null);
 const planLabel: Record<string, string> = { ENTERPRISE: '旗舰版', PRO: '专业版', STANDARD: '标准版', BASIC: '基础版', FREE: '免费版' };
 
 const planDistribution = computed(() => {
-  const palette: Record<string, string> = { ENTERPRISE: '#C9A463', PRO: '#3B5878', STANDARD: '#4E7A66', BASIC: '#9AA7AE', FREE: '#C7C1B5' };
+  const palette: Record<string, string> = { ENTERPRISE: 'var(--accent)', PRO: '#3B5878', STANDARD: '#4E7A66', BASIC: '#9AA7AE', FREE: 'var(--muted-2)' };
   const counts = new Map<string, number>();
   for (const t of ov.value?.byTenant || []) counts.set(t.plan, (counts.get(t.plan) || 0) + 1);
   return Array.from(counts.entries()).map(([plan, count]) => ({

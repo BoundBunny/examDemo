@@ -13,6 +13,7 @@ import axios, {
 import type {
   AuditEntry,
   EventSummary,
+  EventInput,
   ImportCommitResult,
   ImportPreviewResult,
   ImportRow,
@@ -186,7 +187,7 @@ export const authApi = {
     post<LoginResult>('/auth/student/login', { username, password, tenantCode }),
   logout: () => post<void>('/auth/logout'),
   me: () => get<MeResult>('/auth/me'),
-  changePassword: (currentPassword: string, newPassword: string) =>
+  changePassword: (currentPassword: string | undefined, newPassword: string) =>
     post<{ ok: boolean }>('/auth/change-password', { currentPassword, newPassword }),
 };
 
@@ -246,12 +247,15 @@ export const platformApi = {
 
 /* ----------------------------- events ----------------------------- */
 export const eventApi = {
+  create: (input: EventInput) => post<EventSummary>('/events', input),
+  displayToken: (eventId: string) => post<{ displayPath: string; expiresIn: number }>(`/events/${eventId}/display-token`),
   get: (eventId: string) => get<EventSummary>(`/events/${eventId}`),
   overview: (eventId: string) => get<StatsOverview>(`/events/${eventId}/stats/overview`),
 };
 
 /* ----------------------------- participants ----------------------------- */
 export interface ParticipantQuery {
+  area?: string;
   search?: string;
   status?: string;
   page?: number;
@@ -266,6 +270,7 @@ export const participantApi = {
     get<Paged<Participant>>(`/events/${eventId}/participants`, {
       search: q.search || undefined,
       status: q.status || undefined,
+      area: q.area === 'ALL' ? undefined : q.area,
       page: q.page ?? 1,
       pageSize: q.pageSize ?? 20,
     }),
@@ -275,7 +280,7 @@ export const participantApi = {
     put<Participant>(`/events/${eventId}/participants/${id}`, body),
   remove: (eventId: string, id: string) => del<void>(`/events/${eventId}/participants/${id}`),
   reissueQr: (eventId: string, id: string) =>
-    post<{ tokenVersion: number }>(`/events/${eventId}/participants/${id}/qrcode/reissue`),
+    post<{ tokenVersion: number }>(`/events/${eventId}/participants/${id}/qrcode/reissue`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
   qrUrl: (eventId: string, id: string, size = 320) =>
     `/api/events/${eventId}/participants/${id}/qrcode.png?size=${size}`,
   importPreview: (eventId: string, rows: ImportRow[]) =>
@@ -298,6 +303,7 @@ export const scanApi = {
 /* ----------------------------- stage ----------------------------- */
 export const stageApi = {
   state: (eventId: string) => get<StageState>(`/events/${eventId}/stage/state`),
+  skipped: (eventId: string) => get<StageState['preview']>(`/events/${eventId}/stage/skipped`),
   current: (eventId: string) => get<StageState>(`/events/${eventId}/stage/current`),
   enqueue: (eventId: string, body: { token?: string; code?: string; requestId?: string }) =>
     post<StageQueueResult>(`/events/${eventId}/stage/queue`, body, {
@@ -307,6 +313,8 @@ export const stageApi = {
     post<StageState>(`/events/${eventId}/stage/call-next`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
   complete: (eventId: string, queueId: string) =>
     post<StageState>(`/events/${eventId}/stage/${queueId}/complete`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+  cancel: (eventId: string, queueId: string) =>
+    post<StageState>(`/events/${eventId}/stage/${queueId}/cancel`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
   skip: (eventId: string, queueId: string) =>
     post<StageState>(`/events/${eventId}/stage/${queueId}/skip`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
   resume: (eventId: string, queueId: string) =>
@@ -322,10 +330,10 @@ export const rescanApi = {
   list: (eventId: string, status?: string) =>
     get<RescanRequest[]>(`/events/${eventId}/rescan-requests`, { status: status || undefined }),
   create: (eventId: string, participantId: string, body: { scope: string; reason: string }) =>
-    post<RescanRequest>(`/events/${eventId}/participants/${participantId}/rescan-requests`, body),
-  approve: (eventId: string, id: string) => post<RescanRequest>(`/events/${eventId}/rescan-requests/${id}/approve`),
-  reject: (eventId: string, id: string) => post<RescanRequest>(`/events/${eventId}/rescan-requests/${id}/reject`),
-  revoke: (eventId: string, id: string) => post<RescanRequest>(`/events/${eventId}/rescan-requests/${id}/revoke`),
+    post<RescanRequest>(`/events/${eventId}/participants/${participantId}/rescan-requests`, body, { 'Idempotency-Key': crypto.randomUUID() }),
+  approve: (eventId: string, id: string) => post<RescanRequest>(`/events/${eventId}/rescan-requests/${id}/approve`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+  reject: (eventId: string, id: string) => post<RescanRequest>(`/events/${eventId}/rescan-requests/${id}/reject`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+  revoke: (eventId: string, id: string) => post<RescanRequest>(`/events/${eventId}/rescan-requests/${id}/revoke`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
 };
 
 /* ----------------------------- audit ----------------------------- */

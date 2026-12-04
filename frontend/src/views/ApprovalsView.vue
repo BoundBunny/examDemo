@@ -4,6 +4,7 @@ import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import StatusPill from '../components/StatusPill.vue';
+import Modal from '../components/Modal.vue';
 import Icon from '../components/Icon.vue';
 import { rescanApi } from '../api/client';
 import type { RescanRequest } from '../api/types';
@@ -15,6 +16,7 @@ const eventId = useEventId();
 
 const items = ref<RescanRequest[]>([]);
 const loading = ref(true);
+const showRules = ref(false);
 const filter = ref<'PENDING' | 'APPROVED' | 'REJECTED' | ''>('PENDING');
 const busyId = ref<string | null>(null);
 
@@ -79,6 +81,9 @@ onMounted(load);
           <p>审批参与者的重复扫码 / 重复入队申请，控制现场秩序与数据一致性。</p>
         </div>
         <div class="head-actions">
+          <button class="rules-trigger" type="button" aria-label="查看审批规则" title="审批规则" aria-haspopup="dialog" :aria-expanded="showRules" @click="showRules = true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v8" /><circle cx="12" cy="18" r="1" /></svg>
+          </button>
           <button class="btn ghost"><Icon name="filter" />筛选</button>
         </div>
       </div>
@@ -106,7 +111,7 @@ onMounted(load);
         </div>
       </div>
 
-      <div class="grid" style="grid-template-columns: 1.35fr 1fr; align-items: start">
+      <div class="grid">
         <div class="card pad">
           <div class="sec-head" style="margin-bottom: 4px">
             <div><div class="sec-title">申请列表</div><div class="sec-sub">按创建时间排序</div></div>
@@ -129,7 +134,7 @@ onMounted(load);
               </div>
               <span class="fs12 muted">{{ fmtDateTime(r.createdAt) }}</span>
             </div>
-            <div class="entry-card" style="margin-top: 12px; background: #faf7f0">
+            <div class="entry-card" style="margin-top: 12px; background: var(--page-bg)">
               <div class="fs12 muted">申请原因</div>
               <div class="fs13 mt4">{{ r.reason || '—' }}</div>
             </div>
@@ -149,24 +154,50 @@ onMounted(load);
             </div>
           </div>
         </div>
-
-        <div class="card pad">
-          <div class="sec-head" style="margin-bottom: 10px"><div class="sec-title">审批规则</div></div>
-          <div class="kv"><span class="k">审批权限</span><span class="v">运营管理员</span></div>
-          <div class="kv"><span class="k">有效期</span><span class="v">批准后 30 分钟内有效</span></div>
-          <div class="kv"><span class="k">适用范围</span><span class="v">单次重扫 / 单次入队</span></div>
-          <div class="kv"><span class="k">冷却时间</span><span class="v">同一人 10 分钟内仅限一次</span></div>
-          <div class="divider"></div>
-          <div class="fs12 muted" style="line-height: 1.8">
-            <Icon name="info" style="vertical-align: -3px" /> 批准后参与者可凭原二维码重新签到或重新入队，旧记录将保留在审计日志中。
-          </div>
-        </div>
       </div>
     </main>
+    <Modal v-model="showRules" title="审批规则" :width="520">
+      <div class="kv"><span class="k">审批权限</span><span class="v">运营管理员</span></div>
+      <div class="kv"><span class="k">有效期</span><span class="v">批准后 30 分钟内有效</span></div>
+      <div class="kv"><span class="k">适用范围</span><span class="v">单次重扫 / 单次入队</span></div>
+      <div class="kv"><span class="k">冷却时间</span><span class="v">同一人 10 分钟内仅限一次</span></div>
+    </Modal>
   </AppShell>
 </template>
 
 <style scoped>
+.rules-trigger {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--paper);
+  cursor: pointer;
+  transition: color .2s ease, border-color .2s ease, background .2s ease;
+}
+.rules-trigger svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.rules-trigger:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.rules-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .req-card {
   position: relative;
   border: 1px solid var(--line);

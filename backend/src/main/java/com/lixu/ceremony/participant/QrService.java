@@ -44,7 +44,10 @@ public class QrService {
         return body + "." + mac;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void ensureActive(Authz.EventInfo event, String participantId) {
+        jdbc.queryForObject("SELECT id FROM participant WHERE tenant_id=? AND event_id=? AND id=? AND deleted=0 FOR UPDATE",
+            String.class,event.tenantId(),event.id(),participantId);
         Integer count = jdbc.queryForObject("""
             SELECT COUNT(*) FROM participant_qr
             WHERE tenant_id=? AND event_id=? AND participant_id=? AND status='ACTIVE' AND deleted=0
@@ -166,6 +169,7 @@ public class QrService {
         return renderPng(token, size);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public byte[] png(Authz.EventInfo event, String participantId, int size) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT canonical_payload FROM participant_qr

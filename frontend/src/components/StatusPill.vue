@@ -20,6 +20,9 @@ const MAP: Record<string, { label: string; cls: string }> = {
   PREPARING: { label: '筹备中', cls: 'amber' },
   ENDED: { label: '已结束', cls: 'gray' },
   DRAFT: { label: '草稿', cls: 'gray' },
+  READY: { label: '待开始', cls: 'amber' },
+  CLOSED: { label: '已结束', cls: 'gray' },
+  ARCHIVED: { label: '已归档', cls: 'gray' },
   // approvals / generic
   PENDING: { label: '待审批', cls: 'amber' },
   APPROVED: { label: '已通过', cls: 'green' },

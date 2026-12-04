@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useEventId } from '../utils/eventKey';
 import { useRoute } from 'vue-router';
+import QrStageCanvas from '../components/QrStageCanvas.vue';
 import AppShell from '../components/AppShell.vue';
 import CameraScanner from '../components/CameraScanner.vue';
 import Icon from '../components/Icon.vue';
@@ -11,6 +12,7 @@ import type { Participant, StatsOverview } from '../api/types';
 import { toast, toastError } from '../composables/toast';
 import { eventState, findEvent, syncEventList } from '../stores/events';
 import { authState } from '../stores/auth';
+import { canAccessNav, currentRoleLabel } from '../utils/permissions';
 import { avatarClass, fmtTime, initials, pct } from '../utils/format';
 
 const route = useRoute();
@@ -21,6 +23,7 @@ const stats = ref<StatsOverview | null>(null);
 const query = ref('');
 const looking = ref(false);
 const confirming = ref(false);
+const checkinPulse = ref(0);
 
 const current = ref<Participant | null>(null);
 const scannedToken = ref<string | null>(null);
@@ -100,6 +103,7 @@ async function confirmCheckin() {
       : { code: current.value.code, method: 'MANUAL' };
     if (reentryRequestId.value.trim()) body.requestId = reentryRequestId.value.trim();
     const res = await scanApi.checkin(eventId.value, body);
+    checkinPulse.value++;
     const at = fmtTime(res.checkedInAt);
     success.value = { name: res.participant.name, code: res.participant.code, at, autoQueued: res.autoQueued };
     recent.value.unshift({ time: at, name: res.participant.name, code: res.participant.code, ok: true });
@@ -133,10 +137,11 @@ onMounted(async () => {
         <div>
           <div class="eyebrow">Check-in · 现场签到台</div>
           <h2>扫码签到</h2>
-          <p>ENTRY #1 · {{ ev?.venue || '签到点' }} · 操作员 {{ authState.user?.displayName || '—' }}（{{ authState.user?.sysRole || 'ENTRY_STAFF' }}）</p>
+          <p>ENTRY #1 · {{ ev?.venue || '签到点' }} · 操作员 {{ authState.user?.displayName || '—' }}（{{ currentRoleLabel(eventId) }}）</p>
         </div>
         <div class="head-actions">
           <span class="pill green"><span class="dot"></span>设备在线 · ENTRY-01</span>
+          <router-link v-if="canAccessNav('stage-entry', eventId)" class="btn ghost" :to="`/events/${eventId}/stage-entry`"><Icon name="scan" />扫码入队</router-link>
           <button class="btn ghost" @click="loadStats"><Icon name="refresh" />同步数据</button>
         </div>
       </div>
@@ -164,50 +169,8 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="grid" style="grid-template-columns: 1.35fr 1fr">
-        <!-- left: scanner + recent -->
-        <div class="col" style="gap: 18px">
-          <div class="card" style="background: linear-gradient(150deg, #122540, #0c1a2a); color: #ede3ce; border: 0; padding: 22px; position: relative; overflow: hidden">
-            <div style="position: absolute; inset: 0; background: radial-gradient(420px 260px at 85% 0%, rgba(201, 164, 99, 0.22), transparent 60%)"></div>
-            <div class="between" style="position: relative">
-              <div>
-                <div class="fw6" style="font-size: 15px; font-family: var(--serif); letter-spacing: 1px">二维码取景</div>
-                <div class="fs12" style="color: #8fa3ba">对准参与者的毕业典礼签到码，自动识别</div>
-              </div>
-              <span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>{{ scanNotice || '扫码 / 手输' }}</span>
-            </div>
-            <CameraScanner @detected="onDetected" @error="onScannerError" />
-            <div class="row" style="gap: 10px; margin-top: 16px; position: relative">
-              <div class="input-ico grow" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); border-radius: 10px">
-                <Icon name="edit" style="color: #8fa3ba" />
-                <input v-model="query" class="input" placeholder="输入公开编号 / 姓名，如 A-014 或 G2024-0001" style="background: transparent; border: 0; color: #ede3ce; height: 46px" @keyup.enter="lookup()" />
-              </div>
-              <button class="btn gold" style="height: 46px" :disabled="looking" @click="lookup()"><Icon name="search" />{{ looking ? '查询中…' : '查询' }}</button>
-            </div>
-            <div class="fs12" style="position: relative; margin-top: 10px; color: #8fa3ba">摄像头不可用或识别失败时，可直接手动输入编号完成查询与签到。</div>
-          </div>
-
-          <div class="card pad">
-            <div class="sec-head"><div><div class="sec-title" style="font-size: 16px">最近签到记录</div><div class="sec-sub">ENTRY #1 · 本机会话</div></div><span class="fs12 muted">共 {{ recent.length }} 条</span></div>
-            <div class="table-wrap">
-              <table class="tbl tight">
-                <thead><tr><th>时间</th><th>参与者</th><th>编号</th><th>结果</th></tr></thead>
-                <tbody>
-                  <tr v-for="(r, i) in recent" :key="i">
-                    <td class="num">{{ r.time }}</td>
-                    <td><div class="name-cell"><span class="avatar" :class="avatarClass(r.name)" style="--av: 32px">{{ initials(r.name) }}</span><span class="nm">{{ r.name }}</span></div></td>
-                    <td class="num">{{ r.code }}</td>
-                    <td><span class="pill" :class="r.ok ? 'green' : 'amber'">{{ r.ok ? '签到成功' : '已签到 · 重复' }}</span></td>
-                  </tr>
-                  <tr v-if="!recent.length"><td colspan="4" class="tc muted" style="padding: 24px">暂无签到记录</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- right: verify -->
-        <div class="col" style="gap: 18px">
+      <div class="grid checkin-layout">
+        <div class="col checkin-workbench">
           <div v-if="success" class="card pad" style="border-color: var(--green-soft); background: linear-gradient(160deg, #eef7f0, #f7fbf8)">
             <div class="row" style="gap: 12px; align-items: center">
               <span style="width: 44px; height: 44px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center"><Icon name="check" /></span>
@@ -239,9 +202,9 @@ onMounted(async () => {
                 <div class="vg"><label>学院</label><b>{{ current.college }}</b></div>
                 <div class="vg"><label>签到轮次</label><b>第 {{ current.checkinRound || 1 }} 轮</b></div>
               </div>
-              <div class="entry-card mt16" style="background: #f7edd9; border-color: #eedfc8; display: flex; gap: 10px; align-items: flex-start">
-                <Icon name="warn" style="color: #9a6b22; flex: 0 0 18px; margin-top: 1px" />
-                <div class="fs12" style="color: #7a5a22; line-height: 1.6">确认后写入签到记录并进入审计日志。同一二维码 <b>不可重复签到</b>。</div>
+              <div class="entry-card mt16" style="background: var(--accent-soft); border-color: var(--accent-soft); display: flex; gap: 10px; align-items: flex-start">
+                <Icon name="warn" style="color: var(--gold-ink); flex: 0 0 18px; margin-top: 1px" />
+                <div class="fs12" style="color: var(--gold-ink); line-height: 1.6">确认后写入签到记录并进入审计日志。同一二维码 <b>不可重复签到</b>。</div>
               </div>
               <div class="row mt16" style="gap: 10px">
                 <button class="btn ghost" style="flex: 0 0 100px; height: 48px" @click="reset">取消</button>
@@ -267,25 +230,92 @@ onMounted(async () => {
             </template>
             <div class="row mt12" style="gap: 8px">
               <button class="btn sm ghost" @click="conflict = null">关闭</button>
-              <router-link class="btn sm soft" :to="`/events/${eventId}/approvals`">前往重扫审批</router-link>
+              <router-link v-if="canAccessNav('approvals', eventId)" class="btn sm soft" :to="`/events/${eventId}/approvals`">前往重扫审批</router-link>
             </div>
           </div>
 
-          <div class="card pad">
-            <div class="sec-head"><div><div class="sec-title" style="font-size: 16px">冲突处理</div><div class="sec-sub">常见异常与动作</div></div></div>
-            <div class="row" style="gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line-2)">
-              <span class="pill red">ALREADY_CHECKED_IN</span><div class="fs12 muted grow">已签到，拒绝重复</div>
+          <div class="card" style="background: linear-gradient(150deg, var(--dark-bar), var(--dark-bar)); color: var(--dark-text); border: 0; padding: 22px; position: relative; overflow: hidden">
+            <div style="position: absolute; inset: 0; background: radial-gradient(420px 260px at 85% 0%, rgba(170, 186, 241, 0.22), transparent 60%)"></div>
+            <div class="between" style="position: relative">
+              <div>
+                <div class="fw6" style="font-size: 15px; font-family: var(--serif); letter-spacing: 1px">二维码取景</div>
+                <div class="fs12" style="color: var(--dark-muted)">对准参与者的毕业典礼签到码，自动识别</div>
+              </div>
+              <span class="pill" style="background: rgba(111, 207, 151, 0.16); color: #8fe3af"><span class="dot"></span>{{ scanNotice || '扫码 / 手输' }}</span>
             </div>
-            <div class="row" style="gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line-2)">
-              <span class="pill amber">RESCAN_APPROVAL</span><div class="fs12 muted grow">需管理员重扫许可</div>
-              <router-link class="btn sm soft" :to="`/events/${eventId}/approvals`">申请</router-link>
+            <CameraScanner :class="{ 'workspace-scan-conflict': conflict?.code === 'ALREADY_CHECKED_IN' }" @detected="onDetected" @error="onScannerError">
+                <QrStageCanvas class="workspace-scan-scene" :progress="success ? 1.35 : 0" :pulse="checkinPulse" label="扫码签到；开启摄像头后显示实时画面" />
+              </CameraScanner>
+            <div class="row" style="gap: 10px; margin-top: 16px; position: relative">
+              <div class="input-ico grow" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); border-radius: 10px">
+                <Icon name="edit" style="color: var(--dark-muted)" />
+                <input v-model="query" class="input" placeholder="输入公开编号 / 姓名，如 A-014 或 G2024-0001" style="background: transparent; border: 0; color: var(--dark-text); height: 46px" @keyup.enter="lookup()" />
+              </div>
+              <button class="btn gold" style="height: 46px" :disabled="looking" @click="lookup()"><Icon name="search" />{{ looking ? '查询中…' : '查询' }}</button>
             </div>
-            <div class="row" style="gap: 12px; padding: 10px 0">
-              <span class="pill gray">IDEMPOTENCY</span><div class="fs12 muted grow">重复提交返回首次结果</div>
-            </div>
+            <div class="fs12" style="position: relative; margin-top: 10px; color: var(--dark-muted)">摄像头不可用或识别失败时，可直接手动输入编号完成查询与签到。</div>
+          </div>
+        </div>
+
+        <div class="card pad checkin-recent">
+          <div class="sec-head"><div><div class="sec-title" style="font-size: 16px">最近签到记录</div><div class="sec-sub">ENTRY #1 · 本机会话</div></div><span class="fs12 muted">共 {{ recent.length }} 条</span></div>
+          <div class="table-wrap">
+            <table class="tbl tight">
+              <thead><tr><th>时间</th><th>参与者</th><th>编号</th><th>结果</th></tr></thead>
+              <tbody>
+                <tr v-for="(r, i) in recent" :key="i">
+                  <td class="num">{{ r.time }}</td>
+                  <td><div class="name-cell"><span class="avatar" :class="avatarClass(r.name)" style="--av: 32px">{{ initials(r.name) }}</span><span class="nm">{{ r.name }}</span></div></td>
+                  <td class="num">{{ r.code }}</td>
+                  <td><span class="pill" :class="r.ok ? 'green' : 'amber'">{{ r.ok ? '签到成功' : '已签到 · 重复' }}</span></td>
+                </tr>
+                <tr v-if="!recent.length"><td colspan="4" class="tc muted" style="padding: 24px">暂无签到记录</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
     </main>
   </AppShell>
 </template>
+
+<style scoped>
+.checkin-layout {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+.checkin-workbench {
+  gap: 18px;
+}
+.checkin-recent {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.checkin-recent .sec-head {
+  flex-shrink: 0;
+}
+.checkin-recent .table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  contain: size;
+}
+.checkin-recent thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+@media (max-width: 900px) {
+  .checkin-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .checkin-recent .table-wrap {
+    flex: auto;
+    max-height: 480px;
+    contain: none;
+  }
+}
+</style>

@@ -1,14 +1,14 @@
 package com.lixu.ceremony.realtime;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lixu.ceremony.common.Crypto;
 import com.lixu.ceremony.common.Times;
-import com.lixu.ceremony.event.Authz;
-import com.lixu.ceremony.stage.StageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -27,18 +27,18 @@ public class OutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
     private final JdbcTemplate jdbc;
     private final RabbitTemplate rabbit;
-    private final RealtimePublisher realtime;
-    private final StageService stageService;
-    private final ObjectMapper mapper;
 
-    public OutboxPublisher(JdbcTemplate jdbc, RabbitTemplate rabbit, RealtimePublisher realtime,
-                           ObjectProvider<StageService> stageService, ObjectMapper mapper) {
-        this.jdbc = jdbc; this.rabbit = rabbit; this.realtime = realtime;
-        this.stageService = stageService.getObject(); this.mapper = mapper;
+    public OutboxPublisher(JdbcTemplate jdbc, RabbitTemplate rabbit) {
+        this.jdbc = jdbc; this.rabbit = rabbit;
     }
 
     @Scheduled(fixedDelayString = "${lixu.outbox.poll-ms:500}")
     public void poll() {
+        // A process can die after claiming a message. Recover expired leases on every relay instance.
+        jdbc.update("""
+            UPDATE outbox_event SET status='RETRY',lock_token=NULL,locked_until=NULL,available_at=?
+            WHERE status='SENDING' AND locked_until<=?
+            """, Timestamp.valueOf(Times.now()), Timestamp.valueOf(Times.now()));
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT id,tenant_id,event_id,event_type,routing_key,payload,retry_count
             FROM outbox_event
@@ -50,13 +50,24 @@ public class OutboxPublisher {
             String lock = Crypto.uuid7();
             int claimed = jdbc.update("""
                 UPDATE outbox_event SET status='SENDING', lock_token=?, locked_until=?
-                WHERE id=? AND status IN ('NEW','RETRY')
-                """, lock, Timestamp.valueOf(Times.now().plusSeconds(30)), id);
+                WHERE id=? AND status IN ('NEW','RETRY') AND available_at<=?
+                """, lock, Timestamp.valueOf(Times.now().plusSeconds(30)), id, Timestamp.valueOf(Times.now()));
             if (claimed == 0) continue;
             try {
                 String payload = String.valueOf(row.get("payload"));
-                rabbit.convertAndSend(RabbitConfig.EXCHANGE, String.valueOf(row.get("routing_key")), payload);
-                publishRealtime(row);
+                MessageProperties properties = new MessageProperties();
+                properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+                properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+                properties.setMessageId(id);
+                properties.setHeader("eventId", row.get("event_id"));
+                properties.setHeader("tenantId", row.get("tenant_id"));
+                CorrelationData correlation = new CorrelationData(id + ":" + lock);
+                rabbit.send(RabbitConfig.EXCHANGE, String.valueOf(row.get("routing_key")),
+                    new Message(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8), properties), correlation);
+                var confirmation = correlation.getFuture().get(5, java.util.concurrent.TimeUnit.SECONDS);
+                if (!confirmation.isAck() || correlation.getReturned() != null) {
+                    throw new IllegalStateException("Broker did not confirm routed delivery");
+                }
                 jdbc.update("""
                     UPDATE outbox_event SET status='SENT', sent_at=?, lock_token=NULL, locked_until=NULL
                     WHERE id=? AND lock_token=?
@@ -72,22 +83,6 @@ public class OutboxPublisher {
                     id, lock);
                 log.warn("outbox {} publish failed (attempt {}): {}", id, retry, ex.getMessage());
             }
-        }
-    }
-
-    private void publishRealtime(Map<String, Object> row) {
-        Object eventIdObj = row.get("event_id");
-        if (eventIdObj == null) return;
-        String eventId = String.valueOf(eventIdObj);
-        try {
-            Authz.EventInfo e = new Authz.EventInfo(eventId, String.valueOf(row.get("tenant_id")), null, null,
-                null, null, 0, 0, 0, null, null, null);
-            // Snapshot needs the real event row for settings/versions; reload through stage service's snapshot.
-            Map<String, Object> snap = stageService.snapshot(e);
-            realtime.stageChanged(String.valueOf(row.get("tenant_id")), eventId, snap);
-            realtime.statsChanged(String.valueOf(row.get("tenant_id")), eventId);
-        } catch (RuntimeException ex) {
-            log.debug("realtime publish skipped: {}", ex.getMessage());
         }
     }
 

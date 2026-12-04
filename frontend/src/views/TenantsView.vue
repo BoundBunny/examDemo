@@ -31,7 +31,7 @@ const stats = computed(() => ({
 }));
 
 const planDistribution = computed(() => {
-  const palette: Record<string, string> = { ENTERPRISE: '#C9A463', PRO: '#3B5878', BASIC: '#9AA7AE', FREE: '#C7C1B5' };
+  const palette: Record<string, string> = { ENTERPRISE: 'var(--accent)', PRO: '#3B5878', BASIC: '#9AA7AE', FREE: 'var(--muted-2)' };
   const counts = new Map<string, number>();
   for (const t of tenants.value) counts.set(t.plan, (counts.get(t.plan) || 0) + 1);
   return Array.from(counts.entries()).map(([plan, count]) => ({
@@ -369,9 +369,9 @@ onMounted(load);
 <style scoped>
 .stat-card { background: #fff; }
 .tname { display: flex; align-items: center; gap: 12px; }
-.tlogo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #c9a463, #a98a4f); color: #fff; font-family: var(--serif); font-size: 18px; flex: 0 0 36px; }
+.tlogo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--accent)); color: #fff; font-family: var(--serif); font-size: 18px; flex: 0 0 36px; }
 .tname .nm { font-weight: 600; }
 .tname .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .divider { margin: 18px 0 14px; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
-.password-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: #f6f0e4; padding: 3px 8px; border-radius: 6px; color: var(--navy); }
+.password-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: var(--paper); padding: 3px 8px; border-radius: 6px; color: var(--navy); }
 </style>

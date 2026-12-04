@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
-import brandMarkLight from '../assets/brand/sp-mark-light.png';
+import BrandLogo from '../components/BrandLogo.vue';
+
+import { workspacePalette } from '../stores/palette';
 
 const router = useRouter();
 </script>
 
 <template>
-  <div class="nf-wrap">
+  <div class="nf-wrap workspace-theme" :data-palette="workspacePalette">
     <div class="nf-card">
-      <div class="brand-mark brand-mark-sp" style="margin: 0 auto 18px"><img :src="brandMarkLight" alt="SP" /></div>
+      <div class="brand-mark brand-mark-sp" style="margin: 0 auto 18px"><BrandLogo compact /></div>
       <div class="nf-code">404</div>
       <h2>页面未找到</h2>
       <p class="muted">您访问的页面不存在或已被移动。</p>
@@ -26,7 +28,7 @@ const router = useRouter();
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: var(--bg, #f6f2ea);
+  background: var(--bg, #f4f5fb);
   padding: 24px;
 }
 .nf-card {

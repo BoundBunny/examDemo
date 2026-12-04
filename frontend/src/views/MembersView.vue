@@ -250,16 +250,16 @@ onMounted(load);
 
 <style scoped>
 .role-card { display: flex; align-items: center; gap: 14px; }
-.rc-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #f3ece0; color: var(--gold-ink); flex: 0 0 42px; }
+.rc-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--page-bg); color: var(--gold-ink); flex: 0 0 42px; }
 .rc-count { font-family: var(--serif); font-size: 26px; color: var(--ink); }
 .mx .yes { color: #3c6a4b; width: 18px; height: 18px; }
-.mx .no { color: #c7c1b5; width: 16px; height: 16px; }
-.tabs { display: flex; gap: 8px; background: #f3ece0; border-radius: 12px; padding: 4px; }
+.mx .no { color: var(--muted-2); width: 16px; height: 16px; }
+.tabs { display: flex; gap: 8px; background: var(--page-bg); border-radius: 12px; padding: 4px; }
 .tab { flex: 1; border: 0; background: transparent; border-radius: 9px; padding: 10px; cursor: pointer; color: var(--muted); font-size: 13px; }
 .tab.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 .candidate-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .candidate { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 10px; cursor: pointer; text-align: left; }
-.candidate.on { border-color: var(--gold); background: #fdf8ef; }
+.candidate.on { border-color: var(--gold); background: var(--accent-soft); }
 .candidate .sub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .candidate .yes { color: #3c6a4b; width: 18px; height: 18px; }
 </style>

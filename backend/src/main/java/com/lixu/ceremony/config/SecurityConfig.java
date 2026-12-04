@@ -48,6 +48,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/auth/login", "/api/auth/student/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
+                .requestMatchers(request -> {
+                    var authentication = SecurityContextHolder.getContext().getAuthentication();
+                    return authentication != null && authentication.getPrincipal() instanceof CurrentUser user && user.display()
+                        && request.getRequestURI().startsWith("/api/")
+                        && !(request.getMethod().equals("GET") && request.getRequestURI().matches("/api/events/[^/]+/stage/current"));
+                }).denyAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/auth/change-password").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/student/**").hasRole("STUDENT")
@@ -58,7 +64,6 @@ public class SecurityConfig {
                 .requestMatchers("/api/student/**").denyAll()
                 .requestMatchers("/api/health", "/actuator/health", "/actuator/info").permitAll()
                 .requestMatchers("/ws/**").permitAll()
-                .requestMatchers("/api/events/*/display/**", "/api/events/*/stage/current").permitAll()
                 // 平台域接口仅平台管理员可访问（租户管理员、员工、学生一律拒绝）
                 .requestMatchers("/api/platform/**").hasRole("PLATFORM_ADMIN")
                 .requestMatchers("/api/**").authenticated()

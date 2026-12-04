@@ -154,12 +154,14 @@ public class AuthService {
             WHERE r.token_hash = ? AND u.deleted=0 AND sr.deleted=0
               AND (u.tenant_id IS NULL OR (t.deleted=0 AND t.status='ACTIVE'
                    AND (t.expires_at IS NULL OR t.expires_at>UTC_TIMESTAMP(3))))
+            FOR UPDATE
             """, hash);
         if (rows.isEmpty()) throw ApiException.unauthorized("刷新凭证无效");
         Map<String, Object> r = rows.get(0);
         if (((Number) r.get("revoked")).intValue() == 1) throw ApiException.unauthorized("刷新凭证已失效");
-        Timestamp exp = (Timestamp) r.get("expires_at");
-        if (exp.toLocalDateTime().isBefore(Times.now())) throw ApiException.unauthorized("刷新凭证已过期");
+        Object expiry = r.get("expires_at");
+        LocalDateTime exp = expiry instanceof Timestamp timestamp ? timestamp.toLocalDateTime() : (LocalDateTime) expiry;
+        if (!exp.isAfter(Times.now())) throw ApiException.unauthorized("刷新凭证已过期");
         if (((Number) r.get("status")).intValue() != 1) throw ApiException.forbidden("账号已被停用");
 
         jdbc.update("UPDATE sys_refresh_token SET revoked=1, revoked_at=? WHERE id=?", Timestamp.valueOf(Times.now()), r.get("id"));
@@ -197,17 +199,34 @@ public class AuthService {
         }
     }
 
+    private record PasswordState(String hash, boolean mustChangePassword, String roleCode) {}
+
     @Transactional
     public void changePassword(CurrentUser cu, String currentPassword, String newPassword) {
-        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 72) {
+        if (newPassword == null || newPassword.length() < 8 || newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw ApiException.badRequest("VALIDATION_ERROR", "新密码长度需为 8-72 位");
         }
-        if (newPassword.equals(currentPassword)) {
-            throw ApiException.badRequest("VALIDATION_ERROR", "新密码不能与当前密码相同");
+        PasswordState state;
+        try {
+            // Lock the persisted flag so concurrent first-time requests cannot bypass verification twice.
+            state = jdbc.queryForObject("""
+                SELECT u.password_hash, u.must_change_password, r.code AS role_code
+                FROM sys_user u JOIN sys_role r ON r.id=u.role_id
+                WHERE u.id=? AND u.deleted=0 AND u.status=1 AND r.deleted=0
+                FOR UPDATE
+                """, (rs, i) -> new PasswordState(rs.getString("password_hash"),
+                    rs.getBoolean("must_change_password"), rs.getString("role_code")), cu.id());
+        } catch (EmptyResultDataAccessException e) {
+            throw ApiException.unauthorized("账号不存在或已停用");
         }
-        String hash = jdbc.queryForObject("SELECT password_hash FROM sys_user WHERE id=? AND deleted=0", String.class, cu.id());
-        if (!passwordEncoder.matches(currentPassword == null ? "" : currentPassword, hash)) {
+        if (state == null) throw ApiException.unauthorized("账号不存在或已停用");
+        boolean initialStudentPassword = cu.student() && "STUDENT".equals(state.roleCode()) && state.mustChangePassword();
+        if (!initialStudentPassword && (currentPassword == null || currentPassword.isBlank()
+                || !passwordEncoder.matches(currentPassword, state.hash()))) {
             throw ApiException.badRequest("INVALID_CURRENT_PASSWORD", "当前密码不正确");
+        }
+        if (passwordEncoder.matches(newPassword, state.hash())) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "新密码不能与当前密码相同");
         }
         jdbc.update("UPDATE sys_user SET password_hash=?, must_change_password=0, failed_attempts=0, locked_until=NULL, password_updated_at=UTC_TIMESTAMP(3), updated_at=UTC_TIMESTAMP(3) WHERE id=?",
                 passwordEncoder.encode(newPassword), cu.id());

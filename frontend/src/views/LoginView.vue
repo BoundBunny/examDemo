@@ -1,180 +1,190 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import PencilOrbit from '../components/PencilOrbit.vue';
+import StageExperience from '../components/experience/StageExperience.vue';
+import BottomRail from '../components/experience/BottomRail.vue';
 import Icon from '../components/Icon.vue';
-import ScrubStage from '../components/ScrubStage.vue';
 import { login, roleHome } from '../stores/auth';
-import { toast, toastError } from '../composables/toast';
-import brandLogo from '../assets/brand/sp-mark-sider.png';
+import eyeMark from '../assets/brand/pencil-eye.svg';
 
-const router = useRouter();
-const route = useRoute();
-const studentMode = computed(() => route.name === 'student-login');
-const activeRole = ref(0);
-const platformMode = computed(() => !studentMode.value && activeRole.value === 0);
-const tenantCode = ref('');
-
-const username = ref('');
-const password = ref('');
-const remember = ref(true);
-const loading = ref(false);
-
-// 发布会滚动故事区（登录页下方）。可用 ?noscrub=1 关闭。
-const showScrub = !new URLSearchParams(location.search).has('noscrub');
-
-const demoAccounts = [
-  { label: '平台管理员', username: 'platform', password: 'platform123', role: 'PLATFORM_ADMIN', desc: '租户与租户管理员' },
-  { label: '运营管理员', username: 'admin', password: 'admin123', role: 'TENANT_ADMIN', desc: '全部运营能力' },
-  { label: '签到工作人员', username: 'staff1', password: 'staff123', role: 'ENTRY_STAFF', desc: '签到台 / 名录' },
-  { label: '舞台工作人员', username: 'staff2', password: 'staff123', role: 'STAGE_STAFF', desc: '舞台控制 / 大屏' },
+const router=useRouter(), route=useRoute();
+const studentMode=computed(()=>route.name==='student-login');
+const activeRole=ref(0), tenantCode=ref(''), username=ref(''), password=ref('');
+const showPassword=ref(false), loading=ref(false), formError=ref('');
+const platformMode=computed(()=>!studentMode.value && activeRole.value===0);
+const usernameInput=ref<HTMLInputElement|null>(null);
+const heroRef=ref<HTMLElement|null>(null);
+const experienceRef=ref<InstanceType<typeof StageExperience>|null>(null);
+const railProgress=ref(0), experienceBoundary=ref(Number.POSITIVE_INFINITY);
+const railLabels=computed(()=>[studentMode.value?'学生登录':'账号登录','01 · QR 矩阵','02 · 线条手机','03 · 交互爆裂','04 · 立体舞台']);
+let pageResizeObserver:ResizeObserver|null=null;
+const navHidden=ref(false), experienceInHeader=ref(false), activeSection=ref<'experience'|'sign-in'>('sign-in');
+function updateActiveSection(){
+ const experience=document.getElementById('experience');
+ const atPageEnd=window.scrollY>0&&Math.ceil(window.scrollY+window.innerHeight)>=document.documentElement.scrollHeight;
+ const experienceTop=experience?.getBoundingClientRect().top;
+ experienceBoundary.value=experienceTop??Number.POSITIVE_INFINITY;
+ const scrollState=experienceRef.value?.getScrollState();
+ if(scrollState){
+  const y=Math.max(0,window.scrollY);
+  railProgress.value=y<scrollState.top?y/Math.max(1,scrollState.top):1+scrollState.progress;
+ }
+ experienceInHeader.value=experienceTop!==undefined&&experienceTop<=1;
+ activeSection.value=experienceTop!==undefined&&(experienceTop<=window.innerHeight*.45||atPageEnd)?'experience':'sign-in';
+}
+let lastScrollY=0, scrollDistance=0, touchY:number|null=null;
+function updateNavDirection(delta:number){
+ if(Math.abs(delta)<2)return;
+ navHidden.value=delta>0;
+}
+function onPageScroll(){
+ updateActiveSection();
+ const y=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-window.innerHeight));
+ const delta=y-lastScrollY;
+ lastScrollY=y;
+ if(y<=0){navHidden.value=false;scrollDistance=0;return;}
+ if(!delta)return;
+ scrollDistance=Math.sign(delta)===Math.sign(scrollDistance)?scrollDistance+delta:delta;
+ if(Math.abs(scrollDistance)>=6){updateNavDirection(scrollDistance);scrollDistance=0;}
+}
+function onWheelIntent(event:WheelEvent){
+ if(event.ctrlKey||Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
+ updateNavDirection(event.deltaY);
+}
+function onTouchStart(event:TouchEvent){touchY=event.touches.length===1?event.touches[0]!.clientY:null;}
+function onTouchMove(event:TouchEvent){
+ if(event.touches.length!==1){touchY=null;return;}
+ const y=event.touches[0]!.clientY;
+ if(touchY!==null&&Math.abs(touchY-y)>=2){updateNavDirection(touchY-y);touchY=y;}
+}
+function onTouchEnd(){touchY=null;}
+onMounted(()=>{
+ lastScrollY=window.scrollY;
+ updateActiveSection();
+ pageResizeObserver=new ResizeObserver(updateActiveSection);
+ if(heroRef.value)pageResizeObserver.observe(heroRef.value);
+ window.addEventListener('resize',updateActiveSection,{passive:true});
+ window.addEventListener('scroll',onPageScroll,{passive:true});
+ window.addEventListener('wheel',onWheelIntent,{passive:true});
+ window.addEventListener('touchstart',onTouchStart,{passive:true});
+ window.addEventListener('touchmove',onTouchMove,{passive:true});
+ window.addEventListener('touchend',onTouchEnd,{passive:true});
+ window.addEventListener('touchcancel',onTouchEnd,{passive:true});
+});
+onBeforeUnmount(()=>{
+ pageResizeObserver?.disconnect();
+ window.removeEventListener('resize',updateActiveSection);
+ window.removeEventListener('scroll',onPageScroll);
+ window.removeEventListener('wheel',onWheelIntent);
+ window.removeEventListener('touchstart',onTouchStart);
+ window.removeEventListener('touchmove',onTouchMove);
+ window.removeEventListener('touchend',onTouchEnd);
+ window.removeEventListener('touchcancel',onTouchEnd);
+});
+const roles=['平台管理员','院校管理员','现场工作人员'];
+const demoAccounts=[
+ {label:'平台管理员',username:'platform',password:'platform123',role:0},
+ {label:'院校管理员',username:'admin',password:'admin123',role:1},
+ {label:'签到工作人员',username:'staff1',password:'staff123',role:2},
+ {label:'舞台工作人员',username:'staff2',password:'staff123',role:2},
 ];
-
-function fill(acc: (typeof demoAccounts)[number]) {
-  username.value = acc.username;
-  password.value = acc.password;
-  activeRole.value = acc.role === 'PLATFORM_ADMIN' ? 0 : acc.role === 'TENANT_ADMIN' ? 1 : 2;
+function fill(account:(typeof demoAccounts)[number]){username.value=account.username;password.value=account.password;activeRole.value=account.role;tenantCode.value=account.role===0?'':'demo';formError.value='';}
+function selectRole(index:number){activeRole.value=index;formError.value='';if(index===0)tenantCode.value='';}
+function scrollToSection(id:string,block:ScrollLogicalPosition='start'){
+ document.getElementById(id)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block});
 }
-
-/** 切换登录身份：平台管理员不属于任何租户，切到该 Tab 时清空残留的院校编码 */
-function selectRole(role: number) {
-  activeRole.value = role;
-  if (role === 0) tenantCode.value = '';
+function jumpToPageStop(stop:number){
+ if(stop<=0)window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+ else experienceRef.value?.jumpToScene(stop-1);
 }
-
-/** 顶部营销导航：游客无对应页面，给出登录引导而非静默无响应 */
-function guestHint(label: string) {
-  toast.info(`${label}属于登录后的现场功能，请先登录控制台查看`);
+async function focusLogin(){scrollToSection('sign-in','center');await nextTick();usernameInput.value?.focus({preventScroll:true});}
+async function navigateLogin(student:boolean,event:MouseEvent){
+ if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ event.preventDefault();
+ if(student!==studentMode.value)await router.push(student?'/student/login':'/login');
+ await focusLogin();
 }
-
-async function submit() {
-  if (!username.value || !password.value) {
-    toast.warn('请输入用户名和密码');
-    return;
-  }
-  if (studentMode.value && !tenantCode.value.trim()) {
-    toast.warn('请输入管理员提供的院校编码');
-    return;
-  }
-  loading.value = true;
-  try {
-    // 平台管理员不属于任何租户（tenant_id 为 NULL），不能带院校编码，否则后端按 t.code 过滤会查不到账号。
-    const effectiveTenantCode = platformMode.value ? '' : tenantCode.value.trim();
-    const user = await login(username.value.trim(), password.value, effectiveTenantCode, studentMode.value);
-    toast.success(`欢迎回来，${user.displayName}`);
-    const redirect = route.query.redirect as string | undefined;
-    const safeRedirect = redirect?.startsWith('/') && !redirect.startsWith('//') && !['/login', '/student/login'].includes(redirect);
-    router.replace(user.sysRole === 'STUDENT' ? '/student' : safeRedirect ? redirect! : roleHome(user.sysRole));
-    password.value = '';
-  } catch (e) {
-    toastError(e);
-  } finally {
-    loading.value = false;
-  }
+async function submit(){
+ formError.value='';
+ if(!username.value.trim()||!password.value){formError.value='请输入登录账号和密码。';return;}
+ if(studentMode.value&&!tenantCode.value.trim()){formError.value='请输入管理员提供的院校编码。';return;}
+ loading.value=true;
+ try{
+  const user=await login(username.value.trim(),password.value,platformMode.value?'':tenantCode.value.trim(),studentMode.value);
+  const redirect=typeof route.query.redirect==='string'?route.query.redirect:undefined;
+  const safe=redirect?.startsWith('/')&&!redirect.startsWith('//')&&!['/login','/student/login'].includes(redirect);
+  await router.replace(user.sysRole==='STUDENT'?'/student':safe?redirect!:roleHome(user.sysRole));
+  password.value='';
+ }catch(error){formError.value=(error as {message?:string}).message||'登录失败，请检查账号信息后重试。';}
+ finally{loading.value=false;}
 }
 </script>
 
 <template>
-  <div class="kn kn-login">
-    <nav class="kn-nav">
-      <div class="kn-brand"><img class="kn-logo" :src="brandLogo" alt="SP" /><span class="kn-brand-name">SIGNATURE<b>PLATFORM</b></span></div>
-      <div class="kn-links">
-        <a @click.prevent="guestHint('典礼流程')">典礼流程</a>
-        <a @click.prevent="guestHint('现场大屏')">现场大屏</a>
-        <a @click.prevent="guestHint('数据洞察')">数据洞察</a>
-        <router-link class="cta" :to="studentMode ? '/login' : '/student/login'">{{ studentMode ? '管理员登录' : '学生登录' }} ›</router-link>
+  <main class="pencil-login" :class="{'is-experience-active':experienceInHeader}">
+    <header class="pencil-header">
+      <router-link class="pencil-wordmark" to="/login" aria-label="signature pencil 首页">
+        <svg viewBox="0 0 42 30" aria-hidden="true"><path d="M2 15Q21-8 40 15Q21 38 2 15Z" fill="currentColor"/><circle cx="21" cy="15" r="8" fill="#f5df40"/><circle cx="21" cy="15" r="4" fill="currentColor"/></svg>
+        <span>signature<br/><b>pencil</b></span>
+      </router-link>
+      <nav class="pencil-top-nav" :class="{'is-hidden':navHidden}" :inert="navHidden" aria-label="页面导航" @focusin="navHidden=false">
+        <a href="#experience" @click.prevent="scrollToSection('experience')" :class="{active:activeSection==='experience'}" :aria-current="activeSection==='experience'?'location':undefined">体验介绍</a>
+        <router-link to="/login" custom v-slot="{href}">
+          <a :href="href" :class="{active:activeSection==='sign-in'&&!studentMode}" :aria-current="activeSection==='sign-in'&&!studentMode?'page':undefined" @click="navigateLogin(false,$event)">账号登录</a>
+        </router-link>
+        <router-link to="/student/login" custom v-slot="{href}">
+          <a :href="href" :class="{active:activeSection==='sign-in'&&studentMode}" :aria-current="activeSection==='sign-in'&&studentMode?'page':undefined" @click="navigateLogin(true,$event)">学生入口</a>
+        </router-link>
+      </nav>
+      <button class="pencil-dark-button header-cta" @click="focusLogin">进入工作台 <Icon name="edit" :size="22" class="pencil-button-icon"/></button>
+    </header>
+    <section ref="heroRef" class="pencil-hero" aria-label="signature pencil 登录">
+      <div class="pencil-grain" aria-hidden="true"></div>
+      <div class="pencil-heading">
+        <h1>A point of <em>view.</em><span aria-hidden="true">✳</span></h1>
       </div>
-    </nav>
-
-    <div class="kn-inner">
-      <!-- 左侧品牌陈述 -->
-      <section class="kn-hero">
-        <div class="kn-label kn-kicker">Graduation · Check-in &amp; Stage</div>
-        <h1>让每一场典礼<br />都有<em>秩序与温度</em>。</h1>
-        <p>从扫码签到、候场排队到登台授位，礼序以一条清晰的闭环，串起毕业典礼的每个高光时刻。</p>
-        <div class="kn-metrics">
-          <div class="m"><b>36</b><span>院校正在使用</span></div>
-          <div class="m"><b>128万+</b><span>累计签到人次</span></div>
-          <div class="m"><b>99.98%</b><span>签到成功率</span></div>
-        </div>
-      </section>
-
-      <!-- 右侧登录面板 -->
-      <section class="kn-panel">
-        <h2>{{ studentMode ? '学生登录' : '欢迎回来' }}</h2>
-        <p class="kn-sub">{{ studentMode ? '使用管理员发放的账号，查看本人的二维码与典礼状态' : '登录以进入典礼运营控制台' }}</p>
-
-        <div v-if="!studentMode" class="kn-tabs">
-          <div class="kn-tab" :class="{ active: activeRole === 0 }" @click="selectRole(0)">平台管理员</div>
-          <div class="kn-tab" :class="{ active: activeRole === 1 }" @click="selectRole(1)">运营管理员</div>
-          <div class="kn-tab" :class="{ active: activeRole === 2 }" @click="selectRole(2)">现场工作人员</div>
-          <router-link class="kn-tab" to="/student/login">学生登录</router-link>
-        </div>
-
-        <form @submit.prevent="submit">
-          <div class="kn-field" v-if="!platformMode">
-            <label for="tenant-code">院校编码{{ studentMode ? ' *' : '（同名账号需填写）' }}</label>
-            <input id="tenant-code" v-model="tenantCode" class="kn-input" placeholder="请输入管理员提供的院校编码" :required="studentMode" autocomplete="organization" />
+      <div class="pencil-login-grid">
+        <section class="pencil-art-column" aria-label="眼睛与铅笔互动">
+          <PencilOrbit />
+          <div class="pencil-art-note"><span>THE CEREMONY / YOUR PERSPECTIVE</span><p>目光所至，每一刻都有序。</p><small>移动鼠标，让好奇心找到自己的方向。</small></div>
+        </section>
+        <section id="sign-in" class="pencil-signin" aria-labelledby="login-title">
+          <h2 id="login-title">{{ studentMode?'学生登录':'账号登录' }}</h2>
+          <p class="pencil-form-intro">{{ studentMode?'登录，查看属于你的典礼。':'登录，让每一场典礼有序发生。' }}</p>
+          <div v-if="!studentMode" class="pencil-role-tabs kn-tabs" aria-label="登录身份">
+            <button v-for="(role,index) in roles" :key="role" type="button" class="kn-tab" :class="{selected:activeRole===index}" :aria-pressed="activeRole===index" @click="selectRole(index)">{{ role }}</button>
           </div>
-          <div class="kn-field">
-            <label>登录账号</label>
-            <div class="kn-input-wrap">
-              <Icon class="ico" name="user" />
-              <input v-model="username" class="kn-input" type="text" placeholder="请输入用户名" autocomplete="username" />
+          <div v-else class="pencil-student-label">STUDENT ACCESS <span>学生专属入口</span></div>
+          <form class="pencil-login-form" @submit.prevent="submit" :aria-busy="loading">
+            <div class="pencil-field pencil-tenant-field" :class="{'is-reserved':platformMode}" :inert="platformMode" :aria-hidden="platformMode?true:undefined">
+              <label for="tenant-code">院校编码 <span>{{ studentMode?'必填':'同名账号需填写' }}</span></label>
+              <div class="pencil-input-shell">
+                <Icon name="building" class="pencil-input-icon"/>
+                <input id="tenant-code" v-model="tenantCode" placeholder="请输入院校编码" :required="studentMode" :disabled="platformMode" autocomplete="organization"/>
+              </div>
             </div>
-          </div>
-          <div class="kn-field">
-            <label>登录密码</label>
-            <div class="kn-input-wrap">
-              <Icon class="ico" name="shield" />
-              <input v-model="password" class="kn-input" type="password" placeholder="请输入密码" autocomplete="current-password" />
+            <div class="pencil-field">
+              <label for="login-username">登录账号</label>
+              <div class="pencil-input-shell">
+                <Icon name="user" class="pencil-input-icon"/>
+                <input id="login-username" ref="usernameInput" v-model="username" placeholder="请输入账号" autocomplete="username" autocapitalize="none" spellcheck="false" required/>
+              </div>
             </div>
-          </div>
-          <button class="kn-btn block lg" type="submit" :disabled="loading" style="margin-top: 6px">
-            {{ loading ? '登录中…' : '登录' }}
-          </button>
-        </form>
-
-        <template v-if="!studentMode">
-          <div class="kn-demo" style="margin-top: 18px">
-            <button v-for="a in demoAccounts" :key="a.username" type="button" @click="fill(a)">
-              <b>{{ a.label }}</b>
-              <span>{{ a.username }} / {{ a.password }}</span>
-            </button>
-          </div>
-        </template>
-        <router-link v-else to="/login" class="kn-btn ghost block" style="margin-top: 18px">管理员 / 工作人员登录</router-link>
-
-        <div class="kn-note">
-          首次登录？请联系所在院校的租户管理员开通账号。<br />
-          登录即表示同意《数据安全与隐私保护说明》。
-        </div>
-      </section>
-    </div>
-
-    <!-- 滚动擦洗帧序列：向下滚动体验“扫描建档 → 授位定格” -->
-    <div v-if="showScrub">
-      <ScrubStage
-        :length="3.4"
-        kicker="SCAN · STAGE · MOMENT"
-        title="扫描、入场，"
-        shadow="直到名字被念出。"
-        subtitle="每一次扫码点亮一格，每一格都通往舞台。礼序用一条清晰的闭环，把签到与授位之间的每一步，稳稳接住。"
-      />
-    </div>
-
-    <footer class="kn-login-foot">
-      <span>© 2024 SIGNATURE PLATFORM · CEREMONY OS</span>
-      <span>隐私政策 · 服务条款</span>
-    </footer>
-  </div>
+            <div class="pencil-field">
+              <label for="login-password">密码</label>
+              <div class="pencil-input-shell pencil-password-wrap"><svg class="pencil-input-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg><input id="login-password" v-model="password" :type="showPassword?'text':'password'" placeholder="请输入密码" autocomplete="current-password" required/><button type="button" :aria-label="showPassword?'隐藏密码':'显示密码'" :title="showPassword?'隐藏密码':'显示密码'" :aria-pressed="showPassword" aria-controls="login-password" @click="showPassword=!showPassword"><svg class="pencil-password-eye" viewBox="0 0 42 30" aria-hidden="true"><path d="M2 15Q21-8 40 15Q21 38 2 15Z" fill="currentColor"/><circle cx="21" cy="15" r="8" fill="#f5df40"/><circle cx="21" cy="15" :r="showPassword?4:5.5" fill="currentColor"/></svg></button></div>
+            </div>
+            <p v-if="formError" class="pencil-login-error" role="alert">{{ formError }}</p>
+            <button class="pencil-dark-button pencil-submit" type="submit" :disabled="loading"><span>{{ loading?'登录中…':studentMode?'进入我的典礼':'登录工作台' }}</span><Icon name="edit" :size="22" class="pencil-button-icon"/></button>
+          </form>
+          <p class="pencil-access-note">{{ studentMode?'账号由管理员发放，学生仅可查看本人二维码与状态。':'账号由所属院校管理员发放。如需开通，请联系管理员。' }}</p>
+          <details v-if="!studentMode" class="pencil-demo"><summary>体验演示账号 <span>+</span></summary><div class="kn-demo"><button v-for="account in demoAccounts" :key="account.username" type="button" @click="fill(account)"><b>{{ account.label }}</b><span>{{ account.username }} / 演示</span></button></div></details>
+          <div class="pencil-form-foot"><img :src="eyeMark" alt=""/><span>YOUR PERSPECTIVE IS YOUR SIGNATURE.</span></div>
+        </section>
+      </div>
+    </section>
+    <StageExperience ref="experienceRef" @sign-in="focusLogin" />
+    <BottomRail :progress="railProgress" :labels="railLabels" :experience-boundary="experienceBoundary" @jump="jumpToPageStop" />
+  </main>
 </template>
-
-<style scoped>
-.kn-login-foot {
-  position: relative;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 28px 56px; border-top: 1px solid rgba(255, 255, 255, 0.10);
-  font-size: 13px; color: #86868b;
-}
-@media (max-width: 860px) { .kn-login-foot { padding: 22px 20px; font-size: 12px; } }
-</style>

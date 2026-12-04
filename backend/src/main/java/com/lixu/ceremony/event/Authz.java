@@ -21,13 +21,19 @@ public class Authz {
                             String venue, java.sql.Timestamp startsAt, java.sql.Timestamp endsAt) {}
 
     public EventInfo loadEvent(String eventKey) {
+        return loadEvent(eventKey, null);
+    }
+
+    private EventInfo loadEvent(String eventKey, String tenantId) {
+        String tenantFilter = tenantId == null ? "" : " AND tenant_id=?";
+        Object[] args = tenantId == null ? new Object[]{eventKey, eventKey} : new Object[]{eventKey, eventKey, tenantId};
         List<EventInfo> rows = jdbc.query("""
             SELECT id,tenant_id,name,code,status,settings,state_version,queue_version,stage_version,venue,starts_at,ends_at
             FROM event WHERE deleted=0 AND (id=? OR code=?)
-            """, (rs, i) -> new EventInfo(rs.getString("id"), rs.getString("tenant_id"), rs.getString("name"),
+            """ + tenantFilter, (rs, i) -> new EventInfo(rs.getString("id"), rs.getString("tenant_id"), rs.getString("name"),
                 rs.getString("code"), rs.getString("status"), rs.getString("settings"),
                 rs.getLong("state_version"), rs.getLong("queue_version"), rs.getLong("stage_version"),
-                rs.getString("venue"), rs.getTimestamp("starts_at"), rs.getTimestamp("ends_at")), eventKey, eventKey);
+                rs.getString("venue"), rs.getTimestamp("starts_at"), rs.getTimestamp("ends_at")), args);
         if (rows.isEmpty()) throw ApiException.notFound("活动不存在");
         if (rows.size() > 1) throw ApiException.badRequest("EVENT_CODE_AMBIGUOUS", "活动编码不唯一，请使用活动 ID 访问");
         return rows.get(0);
@@ -37,7 +43,8 @@ public class Authz {
     public EventInfo requireEventAccess(String eventId) {
         CurrentUser cu = SecurityUtils.current();
         if (cu.student()) throw ApiException.forbidden("学生账号仅可查看本人二维码与状态");
-        EventInfo e = loadEvent(eventId);
+        if (cu.platformAdmin()) throw ApiException.forbidden("平台管理员不直接操作租户现场业务");
+        EventInfo e = loadEvent(eventId, cu.tenantId());
         if (cu.display()) {
             if (!e.id().equals(cu.eventId())) throw ApiException.forbidden("大屏凭证不匹配该活动");
             return e;
@@ -60,7 +67,7 @@ public class Authz {
             if (allowedRoles.contains("DISPLAY")) return e;
             throw ApiException.forbidden("大屏凭证仅可读取展示数据");
         }
-        List<String> roles = eventRoles(eventId, cu.id());
+        List<String> roles = eventRoles(e.id(), cu.id());
         if (roles.stream().noneMatch(allowedRoles::contains)) {
             throw ApiException.forbidden("当前账号在该活动没有所需角色权限");
         }

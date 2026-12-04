@@ -62,6 +62,7 @@ public class CheckinService {
         String ref = tokenOrCode(token, code);
         java.util.Map<String, Object> reqObj = new java.util.LinkedHashMap<>();
         reqObj.put("ref", ref);
+        reqObj.put("method", method == null ? "" : method);
         if (requestId != null && !requestId.isBlank()) reqObj.put("requestId", requestId);
         return commands.execute(event, "CHECKIN", idempotencyKey, reqObj,
             cmd -> {
@@ -119,7 +120,10 @@ public class CheckinService {
                 if (reentry) {
                     reentryConsume.consume(event, requestId, cmd.id(), actor.id());
                 }
-                boolean autoQueue = settingsQueueOnCheckin(event.settingsJson());
+                Integer admission = jdbc.queryForObject("SELECT COUNT(*) FROM stage_queue WHERE tenant_id=? AND event_id=? AND participant_id=? AND released_by_request_id IS NULL",
+                    Integer.class, event.tenantId(), event.id(), participantId);
+                // A CHECKIN permit never grants another stage admission, including after DONE.
+                boolean autoQueue = settingsQueueOnCheckin(event.settingsJson()) && (admission == null || admission == 0);
                 if (autoQueue) {
                     enqueueWaiting(event, participantId, checkinId, checkinRound,
                         currentStageRound, cmd.id(), actor.id());
@@ -159,6 +163,11 @@ public class CheckinService {
     }
 
     private boolean settingsQueueOnCheckin(String settingsJson) {
-        return settingsJson != null && settingsJson.contains("\"ON_CHECKIN\"");
+        try {
+            return settingsJson != null && "ON_CHECKIN".equals(new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(settingsJson).path("queueEntryMode").asText());
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new IllegalStateException("Invalid persisted event settings", ex);
+        }
     }
 }

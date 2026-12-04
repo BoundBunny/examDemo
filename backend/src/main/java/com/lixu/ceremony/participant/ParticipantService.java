@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -26,13 +27,21 @@ public class ParticipantService {
         this.jdbc = jdbc;
     }
 
-    public Map<String, Object> list(Authz.EventInfo event, String search, String status, int page, int pageSize) {
+    public Map<String, Object> list(Authz.EventInfo event, String search, String status, String area, int page, int pageSize) {
         StringBuilder where = new StringBuilder(" WHERE tenant_id=? AND event_id=? AND deleted=0");
         List<Object> args = new ArrayList<>(List.of(event.tenantId(), event.id()));
         if (search != null && !search.isBlank()) {
             where.append(" AND (name LIKE ? OR code LIKE ? OR email LIKE ?)");
             String like = "%" + search.trim() + "%";
             args.add(like); args.add(like); args.add(like);
+        }
+        if (area != null && !area.isBlank() && !"ALL".equalsIgnoreCase(area)) {
+            String seatArea = area.trim().toUpperCase(java.util.Locale.ROOT);
+            if (!Set.of("A", "B", "C").contains(seatArea)) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "无效的座位分区");
+            }
+            where.append(" AND UPPER(seat_no) LIKE ?");
+            args.add(seatArea + "%");
         }
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
             switch (status.toUpperCase()) {
@@ -219,6 +228,7 @@ public class ParticipantService {
     private static String csv(Object value) {
         if (value == null) return "";
         String s = String.valueOf(value);
+        if (s.matches("^[\\s]*[=+@-].*") || s.startsWith("\t") || s.startsWith("\r")) s = "'" + s;
         if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) {
             return "\"" + s.replace("\"", "\"\"") + "\"";
         }
